@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget>
+	<cpname>TVComum</cpname>
+	<cpauthjs></cpauthjs>
+	<ver>1.0</ver>
+	<mgrver></mgrver>
+	<emp></emp>
+	<fullwidget>y</fullwidget>
+	<srcctl>y</srcctl>
+	<ticker>n</ticker>
+	<childlock>n</childlock>
+	<videomute>n</videomute>
+	<audiomute>n</audiomute>
+	<dcont>y</dcont>
+	<movie>y</movie>
+	<width>1280</width>
+	<height>720</height>
+	<icon>images/icon_106.png</icon>
+	<ThumbIcon>images/icon_115.png</ThumbIcon>
+	<BigIcon>images/icon_130.png</BigIcon>
+	<BigThumbIcon>images/icon_512.png</BigThumbIcon>
+	<category>lifestyle</category>
+	<widgetname>TVComum</widgetname>
+	<description>TV ao vivo e rádios do mundo (listas públicas do iptv-org e do Radio Browser).</description>
+	<author>
+		<name>TVComum</name>
+		<email></email>
+		<link></link>
+		<organization></organization>
+	</author>
+</widget>

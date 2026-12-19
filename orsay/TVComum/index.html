@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <title>TVComum</title>
+  <link rel="stylesheet" type="text/css" href="css/style.css">
+  <!-- APIs da Samsung para TVs com Orsay (2011-2014). No computador estes arquivos não existem; tudo bem. -->
+  <script type="text/javascript" src="$MANAGER_WIDGET/Common/API/Widget.js"></script>
+  <script type="text/javascript" src="$MANAGER_WIDGET/Common/API/TVKeyValue.js"></script>
+  <script type="text/javascript" src="$MANAGER_WIDGET/Common/API/Plugin.js"></script>
+  <script type="text/javascript" src="$MANAGER_WIDGET/Common/webapi/1.0/webapis.js"></script>
+</head>
+<body>
+  <!-- o controle remoto entrega as teclas ao elemento com foco -->
+  <a href="javascript:void(0);" id="anchor"></a>
+  <!-- player antigo da Samsung e controle de volume -->
+  <object id="pluginPlayer" border="0" classid="clsid:SAMSUNG-INFOLINK-PLAYER" style="position:absolute;left:0;top:0;width:0;height:0;"></object>
+  <object id="pluginNNavi" border="0" classid="clsid:SAMSUNG-INFOLINK-NNAVI" style="position:absolute;left:0;top:0;width:0;height:0;"></object>
+  <div id="stage"></div>
+  <div id="toast"></div>
+  <script type="text/javascript" src="js/config.js"></script>
+  <script type="text/javascript" src="js/app.js"></script>
+</body>
+</html>

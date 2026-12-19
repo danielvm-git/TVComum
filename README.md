@@ -39,6 +39,16 @@ Muitos endereços das listas públicas caem ou são bloqueados por região. Se t
 2. Rode `sh empacotar.sh` para gerar `dist/TVComum.wgt`.
 3. Instale o arquivo com o [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung), na opção de `.wgt` próprio.
 
+## TVs antigas (Orsay, 2012-2014)
+
+A pasta `orsay/` tem uma versão para as Smart TVs Samsung das séries E, F e H, que rodam o sistema Orsay em vez do Tizen. Ela tem as mesmas telas, listas, favoritos e troca de canal, mas não tem closed caption, porque o hls.js não roda no navegador antigo dessas TVs.
+
+**Instalar pelo pendrive.** Formate um pendrive em FAT32 e rode `sh orsay/preparar-pendrive.sh /caminho/do/pendrive`. O script cria a pasta `TVComum` na raiz. O AcervoTV pode ficar no mesmo pendrive, numa pasta `AcervoTV` ao lado; passe a pasta dele como terceiro argumento para copiar os dois de uma vez. Com a TV desligada, espete o pendrive, ligue a TV e abra o app em *Smart Hub > Mais apps*. Ele só aparece com o pendrive espetado.
+
+**Ponte.** Essas TVs costumam não abrir as conexões seguras (HTTPS) de hoje, e a maioria das listas, rádios e canais usa HTTPS. Para isso existe `orsay/ponte.py`, que roda no computador (`python3 orsay/ponte.py`) e repassa os pedidos da TV. A ponte reescreve as playlists HLS para que cada pedaço do vídeo também passe por ela, aplica o user-agent e o referer que alguns canais exigem, e atende também o AcervoTV. Ponha o endereço que ela mostra em `TVComum/js/config.js` no pendrive, ou passe-o como segundo argumento do `preparar-pendrive.sh`. A ponte não acessa endereços da rede local, só a internet.
+
+**Controle.** CH+/CH− ou ▲▼ trocam de canal ou de rádio. O amarelo troca o player (AVPlay ou o plugin antigo), o verde ajusta a área do vídeo se a imagem aparecer cortada, e o vermelho mostra o diagnóstico. Se um canal não abre, o app tenta as outras fontes e depois o outro player antes de desistir.
+
 ## Testes
 
 Os testes rodam o app num Chrome sem janela, com o iptv-org e o Radio Browser simulados:
@@ -48,6 +58,7 @@ pip install playwright pillow && playwright install chromium
 python3 tests/make_assets.py         # vídeo, rádio, logos e HLS com legenda falsos (precisa de ffmpeg)
 CHROME=/usr/bin/google-chrome python3 tests/test_tvcomum.py
 CHROME=/usr/bin/google-chrome python3 tests/test_cc.py
+CHROME=/usr/bin/google-chrome python3 tests/test_orsay.py   # versão Orsay, em 1280x720
 ```
 
 ## Licença
