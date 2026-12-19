@@ -9,7 +9,7 @@
 
   // ================================================================ configuração
 
-  const VERSION = '1.1';
+  const VERSION = '1.2';
   const IPTV = 'https://iptv-org.github.io/iptv/';
   const IPTV_API = 'https://iptv-org.github.io/api/';
   const RB_BOOT = 'https://all.api.radio-browser.info/json/servers';
@@ -32,6 +32,7 @@
   const TV_ROWS = [
     { title: 'Em português', path: 'languages/por.m3u' },
     { title: 'Notícias', path: 'categories/news.m3u' },
+    { title: 'Notícias EUA', path: 'countries/us.m3u', group: 'news' },   // canais dos EUA da categoria News
     { title: 'Música', path: 'categories/music.m3u' },
     { title: 'Filmes', path: 'categories/movies.m3u' },
     { title: 'Documentários', path: 'categories/documentary.m3u' },
@@ -269,6 +270,8 @@
       });
     },
   };
+  // filtra uma lista pela categoria do iptv-org (group-title, ex.: "News;General")
+  const byGroup = (items, group) => items.filter((x) => String(x.group || '').toLowerCase().split(';').map((g) => g.trim()).indexOf(group) >= 0);
   const PT_COUNTRIES = { br: 'Brasil', pt: 'Portugal', us: 'Estados Unidos', gb: 'Reino Unido', es: 'Espanha', fr: 'França', de: 'Alemanha', it: 'Itália', ar: 'Argentina', mx: 'México', uy: 'Uruguai', cl: 'Chile', co: 'Colômbia', pe: 'Peru', py: 'Paraguai', bo: 'Bolívia', ve: 'Venezuela', ca: 'Canadá', jp: 'Japão', ao: 'Angola', mz: 'Moçambique', cv: 'Cabo Verde', ru: 'Rússia', cn: 'China', in: 'Índia', za: 'África do Sul', nl: 'Holanda', be: 'Bélgica', ch: 'Suíça', at: 'Áustria', se: 'Suécia', no: 'Noruega', dk: 'Dinamarca', fi: 'Finlândia', ie: 'Irlanda', gr: 'Grécia', tr: 'Turquia', kr: 'Coreia do Sul', au: 'Austrália', nz: 'Nova Zelândia', cu: 'Cuba', ec: 'Equador' };
   const namePt = (c) => (c.flag ? c.flag + ' ' : '') + (PT_COUNTRIES[c.code] || c.name);
 
@@ -633,9 +636,10 @@
         let countryTitle = st.country.toUpperCase();
         TV.countryName(st.country, (n) => { countryTitle = n; countryShelf.el.querySelector('.shelf-title').textContent = n; });
         shelves.push(countryShelf);
-        TV_ROWS.forEach((r) => shelves.push(Shelf(r.title, (cb) => TV.playlist(r.path, cb), {
-          onLoaded: autoFocus, more: () => App.push(ListScreen('tv', r.title, (cb) => TV.playlist(r.path, cb))),
-        })));
+        TV_ROWS.forEach((r) => {
+          const load = (cb) => TV.playlist(r.path, r.group ? (err, items) => cb(err, items && byGroup(items, r.group)) : cb);
+          shelves.push(Shelf(r.title, load, { onLoaded: autoFocus, more: () => App.push(ListScreen('tv', r.title, load)) }));
+        });
       } else {
         explore.appendChild(button('Países', () => App.push(CountriesScreen('radio')), 'globe', 'x:countries'));
         explore.appendChild(button('Gêneros', () => App.push(GenresScreen()), 'grid', 'x:genres'));
