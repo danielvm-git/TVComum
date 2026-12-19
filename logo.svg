@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 423" width="512" height="423">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#d4162a"/><stop offset="1" stop-color="#8c0b16"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd76a"/><stop offset="1" stop-color="#e9a92e"/>
+    </linearGradient>
+    <clipPath id="gap"><path d="M0,0 L-200,-35 L-200,200 L-12,200 Z" transform="scale(1)"/></clipPath>
+    <mask id="cut">
+      <rect x="-200" y="-200" width="400" height="400" fill="#fff"/>
+      <!-- abertura da lâmina, embaixo à esquerda -->
+      <path d="M5,-5 L-97,277 L-300,277 L-300,-287 L-97,-287 Z" fill="#000"/>
+    </mask>
+  </defs>
+  <rect x="0" y="0" width="512" height="423" rx="72" fill="url(#bg)"/>
+  <!-- antenas -->
+  <g stroke="url(#gold)" stroke-width="13" stroke-linecap="round">
+    <line x1="256" y1="112" x2="190" y2="44"/>
+    <line x1="256" y1="112" x2="322" y2="44"/>
+  </g>
+  <circle cx="190" cy="44" r="11" fill="#ffd76a"/>
+  <circle cx="322" cy="44" r="11" fill="#ffd76a"/>
+  <!-- corpo da TV -->
+  <rect x="92" y="110" width="328" height="262" rx="46" fill="#6e0811" stroke="url(#gold)" stroke-width="15"/>
+  <!-- foice e martelo -->
+  <g transform="translate(256,244) scale(1.1)">
+    <!-- cabo da foice -->
+    <line x1="-13" y1="57" x2="-64" y2="95" stroke="url(#gold)" stroke-width="18" stroke-linecap="round"/>
+    <!-- lâmina: anel entre dois círculos desencontrados (fino na ponta), aberto à esquerda -->
+    <path fill="url(#gold)" fill-rule="evenodd" mask="url(#cut)"
+          d="M77,-5 A72,72 0 1 1 -67,-5 A72,72 0 1 1 77,-5 Z M58.2,-18.2 A58,58 0 1 0 -57.8,-18.2 A58,58 0 1 0 58.2,-18.2 Z"/>
+    <!-- martelo, com contorno para separar da lâmina -->
+    <g stroke="#6e0811" stroke-width="10" stroke-linejoin="round">
+      <line x1="70" y1="84" x2="-30" y2="-16" stroke-width="28" stroke-linecap="round"/>
+      <rect x="-42" y="-16" width="84" height="32" rx="4" transform="translate(-38,-38) rotate(-45)"/>
+    </g>
+    <line x1="70" y1="84" x2="-30" y2="-16" stroke="url(#gold)" stroke-width="18" stroke-linecap="round"/>
+    <rect x="-42" y="-16" width="84" height="32" rx="4" fill="url(#gold)" transform="translate(-38,-38) rotate(-45)"/>
+  </g>
+</svg>
