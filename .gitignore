@@ -1,0 +1,7 @@
+dist/
+tests/shots/
+tests/hls/
+tests/*.mp4
+tests/*.mp3
+tests/logo*.png
+__pycache__/
