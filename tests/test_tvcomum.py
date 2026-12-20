@@ -1,6 +1,8 @@
 """Teste de interface do TVComum com iptv-org e Radio Browser simulados (a rede real fica bloqueada aqui)."""
 import json, os, re, sys, urllib.parse
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _check import check, finish
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(ROOT, '..', 'tizen')
@@ -97,9 +99,12 @@ with sync_playwright() as pw:
         return pg.evaluate("(() => { const f=document.querySelector('.screen:not([hidden]) .focused'); return f ? (f.dataset.key||'')+' | '+f.textContent.slice(0,40) : null })()")
     shot('01_home_tv'); print('home:', focused(), '| m3u fetches:', counts['m3u'])
     print('shelves:', pg.evaluate("[...document.querySelectorAll('.shelf:not([hidden]) .shelf-title')].map(h=>h.textContent)"))
+    sh = pg.evaluate("[...document.querySelectorAll('.shelf:not([hidden]) .shelf-title')].map(h=>h.textContent)")
+    check('fileiras da TV, com Brasil e Notícias EUA', '🇧🇷 Brasil' in sh and 'Notícias EUA' in sh, sh)
     key('ArrowDown'); key('ArrowRight', 3); shot('02_nav')
     key('Enter'); pg.wait_for_timeout(2500); shot('03_tv_player')
     print('player:', pg.evaluate("document.querySelector('.live-name').textContent"), '|', pg.evaluate("document.querySelector('.live-meta').textContent"), '| src:', pg.evaluate("(document.querySelector('video')||{}).currentSrc"))
+    check('o player abre o stream', 'stream.test/ok' in (pg.evaluate("(document.querySelector('video')||{}).currentSrc") or ''))
     key('ArrowUp'); pg.wait_for_timeout(900)
     print('zap ->', pg.evaluate("document.querySelector('.live-name').textContent"), pg.evaluate("document.querySelector('.live-num').textContent"))
     # vai até o canal 4 (fora do ar): mensagem e foco em Próximo
@@ -108,14 +113,18 @@ with sync_playwright() as pw:
         key('ArrowUp'); pg.wait_for_timeout(700)
     pg.wait_for_timeout(2500); shot('04_tv_dead')
     print('dead msg:', pg.evaluate("document.querySelector('.pmsg').hidden"), pg.evaluate("document.querySelector('.pmsg').textContent")[:60], '| focus:', focused())
+    check('canal sem sinal mostra a mensagem', pg.evaluate("!document.querySelector('.pmsg').hidden"))
     print('fail map:', pg.evaluate("Object.keys(TVComum.Fail.all()).length"))
+    check('a falha foi anotada', pg.evaluate("Object.keys(TVComum.Fail.all()).length") >= 1)
     key('Escape'); pg.wait_for_timeout(500); print('after back:', pg.evaluate("document.querySelector('.screen:not([hidden])').className"))
     print('recents:', pg.evaluate("JSON.parse(localStorage.getItem('tvcomum.rec:tv')||'[]').map(x=>x.name)"))
+    check('canal assistido entra nos recentes', len(pg.evaluate("JSON.parse(localStorage.getItem('tvcomum.rec:tv')||'[]')")) >= 1)
     # aba rádio
     key('Escape'); print('to tab:', focused()); key('ArrowRight'); key('Enter'); pg.wait_for_timeout(2000); shot('05_home_radio')
     print('radio shelves:', pg.evaluate("[...document.querySelectorAll('.shelf:not([hidden]) .shelf-title')].map(h=>h.textContent)"))
     key('ArrowDown', 3); key('Enter'); pg.wait_for_timeout(2500); shot('06_radio_player')
     print('radio:', pg.evaluate("document.querySelector('.radio-name').textContent"), '|', pg.evaluate("document.querySelector('.radio-status').textContent"), '| playing:', pg.evaluate("(()=>{const a=document.querySelector('audio'); return a && !a.paused})()"))
+    check('a rádio toca', pg.evaluate("(()=>{const a=document.querySelector('audio,video'); return !!a && !a.paused})()"))
     key('ArrowRight', 2); key('Enter'); pg.wait_for_timeout(300); print('fav btn:', focused())
     key('Escape'); pg.wait_for_timeout(500)
     # países e busca
@@ -125,15 +134,18 @@ with sync_playwright() as pw:
     key('ArrowUp'); key('ArrowRight', 3); print('search box?', focused()); key('Enter'); pg.wait_for_timeout(300)
     key('ArrowRight', 2); key('Enter'); key('ArrowRight', 9); key('Enter')   # c, l
     pg.wait_for_timeout(1500); shot('08_search_radio'); print('search status:', pg.evaluate("document.querySelector('.search-status').textContent"))
+    check('a busca acha rádios', 'resultados' in pg.evaluate("document.querySelector('.search-status').textContent"))
     key('Escape'); pg.wait_for_timeout(300)
     # ajustes
     key('ArrowLeft', 2); key('Enter'); pg.wait_for_timeout(1500)  # volta para TV
     key('ArrowDown'); key('ArrowRight', 3); key('Enter'); pg.wait_for_timeout(500); shot('09_settings'); print('settings:', focused())
     key('Enter'); pg.wait_for_timeout(600); shot('10_country_picker'); print('picker:', focused())
     key('ArrowDown'); key('Enter'); pg.wait_for_timeout(400); print('country now:', pg.evaluate("JSON.parse(localStorage.getItem('tvcomum.settings')).country"))
+    check('o país dos ajustes muda', pg.evaluate("JSON.parse(localStorage.getItem('tvcomum.settings')).country") == 'fr')
     key('Escape'); pg.wait_for_timeout(1500); shot('11_home_after_settings')
     print('shelves after:', pg.evaluate("[...document.querySelectorAll('.shelf:not([hidden]) .shelf-title')].map(h=>h.textContent)")[:4])
     # cache: recarrega a página e confere que não baixa as listas de novo
     before = counts['m3u']; pg.reload(); pg.wait_for_timeout(2500); print('m3u fetches on reload:', counts['m3u'] - before)
+    check('ao recarregar, as listas vêm do cache', counts['m3u'] - before == 0, counts['m3u'] - before)
     br.close()
-print('errors:', errs)
+finish(errs)

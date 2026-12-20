@@ -1,6 +1,8 @@
 """Filtros combinados (ex.: Brasil + Comédia) nas listas, nas versões Tizen e Orsay. Uso: python3 test_filters.py [tizen|orsay]"""
 import os, sys, urllib.parse
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _check import check, finish
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 src = open(os.path.join(ROOT, 'test_tvcomum.py')).read()
@@ -65,13 +67,16 @@ with sync_playwright() as pw:
         key('ArrowRight')
     key('Enter'); pg.wait_for_timeout(300)
     print('after Brasil:', sub(), '| focus', focused())
+    check('Comédia + Brasil filtra a lista', sub().startswith('4 canais · Comédia + Brasil'), sub())
     print('facets:', facets())
     print('cards:', cards())
+    check('só canais brasileiros de comédia', cards() and all(' BR Comedy' in c for c in cards()), cards())
     pg.screenshot(path=os.path.join(OUT, VARIANT + '_filters.png'))
     key('ArrowDown'); key('Enter'); pg.wait_for_timeout(2000)
     n = pg.evaluate("(document.querySelector('.ch-num')||document.querySelector('.live-num')||{}).textContent")
     print('player list position:', n)
     key('Escape'); pg.wait_for_timeout(300); key('Escape'); pg.wait_for_timeout(300)
     print('back:', sub(), '| focus', focused())
+    check('o filtro continua ao voltar do player', 'Comédia + Brasil' in sub(), sub())
     br.close()
-print('errors:', errs)
+finish(errs)

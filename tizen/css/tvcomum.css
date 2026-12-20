@@ -94,3 +94,24 @@
 .facet .btn.active { background: rgba(232,176,74,.22); color: var(--accent); }
 .facet .btn.active.focused { background: var(--accent); color: #14120f; }
 .facet .btn.focused small, .facet .btn.active.focused small { color: #5d574d; }
+
+/* TVs com navegador anterior ao Chromium 84 não entendem "gap" em flexbox: o app marca
+   html.no-flexgap e estas margens fazem o mesmo papel */
+html.no-flexgap .btn > * + *, html.no-flexgap .facet .btn > * + * { margin-left: 14px; }
+html.no-flexgap .brand > * + * { margin-left: 22px; }
+html.no-flexgap .searchbox > * + *, html.no-flexgap .field > * + * { margin-left: 16px; }
+html.no-flexgap .rail > * { margin-right: var(--gap); }
+html.no-flexgap .facet .rail > * { margin-right: 14px; }
+html.no-flexgap .detail-body > * + * { margin-left: 70px; }
+html.no-flexgap .actions > * + *, html.no-flexgap .search-bar > * + *, html.no-flexgap .controls > * + * { margin-left: 22px; }
+html.no-flexgap .parts .rail > * { margin-right: 18px; }
+html.no-flexgap .kb-row > * + * { margin-left: 12px; }
+html.no-flexgap .chips > *, html.no-flexgap .explore > * { margin: 0 16px 16px 0; }
+html.no-flexgap .grid-row > * + * { margin-left: var(--gap); }
+html.no-flexgap .chip-grid .grid-row > * + * { margin-left: 18px; }
+html.no-flexgap .osd-top > * + * { margin-left: 24px; }
+html.no-flexgap .tabs > * + * { margin-left: 14px; }
+html.no-flexgap .live-info > * + * { margin-left: 28px; }
+html.no-flexgap .radio-now > * + * { margin-left: 70px; }
+html.no-flexgap .radio-now .controls > * { margin: 0 16px 16px 0; }
+html.no-flexgap .eq > * + * { margin-left: 6px; }

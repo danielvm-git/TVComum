@@ -11,7 +11,7 @@
 
   var CFG = window.TVCOMUM_CONFIG || {};
   var PONTE = String(CFG.ponte || '').replace(/\/+$/, '');
-  var VERSION = 'Orsay 1.1';
+  var VERSION = 'Orsay 1.2';
   var IPTV = 'https://iptv-org.github.io/iptv/';
   var IPTV_API = 'https://iptv-org.github.io/api/';
   var RB_HOSTS = ['de1.api.radio-browser.info', 'de2.api.radio-browser.info', 'fi1.api.radio-browser.info'];
@@ -23,8 +23,14 @@
   var ROW_MAX = 40;
 
   // Com a ponte ligada, todo endereço HTTPS passa pelo computador (a TV só precisa falar HTTP).
+  // endereço original de uma URL que já passa pela ponte (ou null)
+  function fromPonte(u) {
+    if (!PONTE || String(u).indexOf(PONTE + '/p?') !== 0) return null;
+    var m = /[?&]u=([^&]*)/.exec(u);
+    return m ? decodeURIComponent(m[1]) : null;
+  }
   function viaPonte(u) {
-    if (!PONTE || !/^https:/i.test(u)) return u;
+    if (!PONTE || !/^https:/i.test(u) || fromPonte(u)) return u;
     return PONTE + '/p?u=' + encodeURIComponent(u);
   }
 
@@ -240,26 +246,70 @@
       Store.set('rec:' + item.kind, a.slice(0, 30));
     }
   };
+  // Falhas por endereço: guarda as datas das últimas falhas e só conta as dos últimos 3 dias.
+  var FAIL_WINDOW = 3 * 24 * 3600 * 1000;
   var Fail = {
-    all: function () { return Store.get('fail', {}); },
-    mark: function (url) { var a = this.all(), f = a[url] || { n: 0 }; f.n++; f.t = now(); a[url] = f; this.save(a); },
+    all: function () { return Store.get('fail2', {}); },
+    recent: function (map, url) { var t0 = now(); return filter(map[url] || [], function (t) { return t0 - t < FAIL_WINDOW; }); },
+    mark: function (url) { var a = this.all(); a[url] = this.recent(a, url).concat(now()).slice(-5); this.save(a); },
     ok: function (url) { var a = this.all(); if (a[url]) { delete a[url]; this.save(a); } },
     save: function (a) {
-      var keys = Object.keys(a).sort(function (x, y) { return a[y].t - a[x].t; });
-      for (var i = 600; i < keys.length; i++) delete a[keys[i]];
-      Store.set('fail', a);
+      var self = this, last = function (k) { return a[k][a[k].length - 1] || 0; };
+      var keys = Object.keys(a).sort(function (x, y) { return last(y) - last(x); });
+      each(keys, function (k, i) { if (i >= 600 || !self.recent(a, k).length) delete a[k]; });
+      Store.set('fail2', a);
     },
-    clear: function () { Store.set('fail', {}); },
+    clear: function () { Store.set('fail2', {}); },
+    // um item está "fora do ar" se todas as fontes falharam 2+ vezes nos últimos 3 dias
     isDead: function (item, map) {
       map = map || this.all();
       var urls = item.kind === 'tv' ? item.streams.map(function (s) { return s.url; }) : [item.url];
-      for (var i = 0; i < urls.length; i++) {
-        var f = map[urls[i]];
-        if (!f || f.n < 2 || now() - f.t > 3 * 24 * 3600 * 1000) return false;
-      }
+      if (!urls.length) return false;
+      for (var i = 0; i < urls.length; i++) if (this.recent(map, urls[i]).length < 2) return false;
       return true;
     }
   };
+
+  // Endereços da rede de casa (roteador, câmeras...) vindos das listas públicas são ignorados
+  function isLocalUrl(u) {
+    var m = /^(https?):\/\/(?:[^@\/?#]*@)?(\[[^\]]*\]|[^:\/?#]*)/i.exec(String(u || ''));
+    if (!m) return true;
+    var h = m[2].toLowerCase().replace(/\.$/, '');
+    if (h.charAt(0) === '[') {
+      h = h.slice(1, -1);
+      return h === '::1' || h === '::' || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || /^::ffff:/.test(h) || /^64:ff9b:/.test(h);
+    }
+    if (!h || h === 'localhost' || h.indexOf('.') < 0 || /\.(local|localhost|lan|home|internal|intranet|localdomain|home\.arpa)$/.test(h)) return true;
+    var p = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
+    if (p) {
+      var a = +p[1], b = +p[2];
+      return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19));
+    }
+    return /^[0-9a-fx.]+$/.test(h);   // formas numéricas estranhas (0x7f.1, 2130706433)
+  }
+  function safeUrl(u) { return u && !isLocalUrl(u) ? u : ''; }
+
+  // Antes de dar um canal ou rádio como fora do ar, confere se a TV está com internet
+  var onlineCache = { t: 0, ok: true };
+  function checkOnline(cb) {
+    if (navigator.onLine === false) { cb(false); return; }
+    if (now() - onlineCache.t < 30000) { cb(onlineCache.ok); return; }
+    xhr(viaPonte(IPTV_API + 'countries.json?online=' + now()), { timeout: 8000 }, function (err) {
+      onlineCache = { t: now(), ok: !err };
+      cb(!err);
+    });
+  }
+
+  // Cada tentativa de reprodução tem seu próprio player e seus próprios avisos: um aviso que chega
+  // de uma tentativa antiga (canal anterior, fonte anterior) é ignorado.
+  function guardCb(cb, isCurrent) {
+    var g = {};
+    each(Object.keys(cb), function (k) { g[k] = function () { if (isCurrent()) return cb[k].apply(cb, arguments); return undefined; }; });
+    return g;
+  }
+  function uniq(a) { var seen = {}; return filter(a, function (x) { if (seen[x]) return false; seen[x] = 1; return true; }); }
+
   function visibleItems(items) {
     if (!Settings.get().hideFailed) return items;
     var map = Fail.all();
@@ -294,6 +344,8 @@
       } else if (line.indexOf('#EXTVLCOPT:') === 0) {
         var o = line.match(/^#EXTVLCOPT:http-(referrer|user-agent)=(.*)$/);
         if (o) opts[o[1] === 'referrer' ? 'ref' : 'ua'] = trim(o[2]);
+      } else if (line.charAt(0) !== '#' && cur && isLocalUrl(line)) {
+        cur = null;
       } else if (line.charAt(0) !== '#' && cur) {
         var labels = [], q = '';
         var name = cur.raw.replace(/\[([^\]]+)\]/g, function (a, l) { labels.push(trim(l)); return ''; });
@@ -304,7 +356,7 @@
         if (opts.ref) st.ref = opts.ref;
         var item = byKey[id];
         if (!item) {
-          item = { kind: 'tv', id: id, name: name, logo: cur.attrs['tvg-logo'] || '', group: cur.attrs['group-title'] || '', labels: labels, streams: [] };
+          item = { kind: 'tv', id: id, name: name, logo: safeUrl(cur.attrs['tvg-logo']), group: cur.attrs['group-title'] || '', labels: labels, streams: [] };
           byKey[id] = item;
           order.push(id);
         }
@@ -371,7 +423,7 @@
       var tags = [];
       each(String(s.tags || '').split(','), function (t) { t = trim(t); if (t && tags.length < 6) tags.push(t); });
       return {
-        kind: 'radio', id: s.stationuuid, name: trim(s.name || ''), logo: s.favicon || '', url: s.url_resolved || s.url,
+        kind: 'radio', id: s.stationuuid, name: trim(s.name || ''), logo: safeUrl(s.favicon), url: safeUrl(s.url_resolved || s.url),
         tags: tags, cc: String(s.countrycode || '').toLowerCase(), country: s.country || '', codec: s.codec || '', bitrate: s.bitrate || 0, hls: !!s.hls
       };
     },
@@ -623,7 +675,7 @@
           if (opts.onLoaded) opts.onLoaded(false);
           return;
         }
-        var list = visibleItems(items || []), shown = list.slice(0, opts.max || ROW_MAX), failMap = Fail.all();
+        var list = opts.keepAll ? (items || []) : visibleItems(items || []), shown = list.slice(0, opts.max || ROW_MAX), failMap = Fail.all();
         each(shown, function (it, i) { rail.appendChild(itemCard(it, list, i, { title: title }, failMap)); });
         if (opts.more && list.length > shown.length) {
           var m = button('Ver todos (' + list.length + ')', opts.more, null, 'more:' + title);
@@ -703,8 +755,8 @@
         explore.appendChild(button('Categorias', function () { App.push(CategoriesScreen()); }, null, 'x:cats'));
         explore.appendChild(button('Atualizar listas', refreshAll, null, 'x:refresh'));
         explore.appendChild(button('Ajustes', function () { App.push(SettingsScreen()); }, null, 'x:settings'));
-        addShelf('Favoritos', function (cb) { cb(null, Lists.favs('tv')); }, { instant: true, onLoaded: function () { onLoaded(null); } });
-        addShelf('Assistidos recentemente', function (cb) { cb(null, Lists.recents('tv')); }, { instant: true, onLoaded: function () { onLoaded(null); } });
+        addShelf('Favoritos', function (cb) { cb(null, Lists.favs('tv')); }, { instant: true, keepAll: true, onLoaded: function () { onLoaded(null); } });
+        addShelf('Assistidos recentemente', function (cb) { cb(null, Lists.recents('tv')); }, { instant: true, keepAll: true, onLoaded: function () { onLoaded(null); } });
         var cload = function (cb) { TV.playlist('countries/' + cc + '.m3u', cb); };
         var cs = addShelf(cc.toUpperCase(), cload, { more: function () { App.push(ListScreen('tv', PT_COUNTRIES[cc] || cc.toUpperCase(), cload)); } });
         TV.countryName(cc, function (n) { cs.setTitle(n); });
@@ -717,8 +769,8 @@
         explore.appendChild(button('Gêneros', function () { App.push(GenresScreen()); }, null, 'x:genres'));
         explore.appendChild(button('Atualizar listas', refreshAll, null, 'x:refresh'));
         explore.appendChild(button('Ajustes', function () { App.push(SettingsScreen()); }, null, 'x:settings'));
-        addShelf('Favoritas', function (cb) { cb(null, Lists.favs('radio')); }, { instant: true, onLoaded: function () { onLoaded(null); } });
-        addShelf('Ouvidas recentemente', function (cb) { cb(null, Lists.recents('radio')); }, { instant: true, onLoaded: function () { onLoaded(null); } });
+        addShelf('Favoritas', function (cb) { cb(null, Lists.favs('radio')); }, { instant: true, keepAll: true, onLoaded: function () { onLoaded(null); } });
+        addShelf('Ouvidas recentemente', function (cb) { cb(null, Lists.recents('radio')); }, { instant: true, keepAll: true, onLoaded: function () { onLoaded(null); } });
         var ts = addShelf('Mais ouvidas', function (cb) { Radio.search({ countrycode: cc.toUpperCase() }, cb, 'cc:' + cc); }, {
           more: function () { App.push(ListScreen('radio', 'Rádios · ' + cc.toUpperCase(), function (cb) { Radio.search({ countrycode: cc.toUpperCase(), limit: '200' }, cb, 'ccall:' + cc); })); }
         });
@@ -1323,13 +1375,14 @@
   function isHls(u) { return /\.m3u8(\?|$)/i.test(u) || /\/hls\//i.test(u); }
   // Com a ponte, cabeçalhos especiais (user-agent, referer) vão como parâmetros e a ponte os aplica.
   function streamUrl(st, engine) {
-    var u = st.url;
-    if (PONTE && (/^https:/i.test(u) || st.ua || st.ref || isHls(u))) {
-      u = PONTE + '/p?u=' + encodeURIComponent(st.url) + (st.ua ? '&ua=' + encodeURIComponent(st.ua) : '') + (st.ref ? '&ref=' + encodeURIComponent(st.ref) : '');
-      if (isHls(st.url)) u += '&hls=1';
+    // o tipo do stream é sempre decidido pelo endereço original, e a ponte nunca é usada duas vezes
+    var orig = fromPonte(st.url) || st.url, u = orig;
+    if (PONTE && (/^https:/i.test(orig) || st.ua || st.ref || isHls(orig))) {
+      u = PONTE + '/p?u=' + encodeURIComponent(orig) + (st.ua ? '&ua=' + encodeURIComponent(st.ua) : '') + (st.ref ? '&ref=' + encodeURIComponent(st.ref) : '');
+      if (isHls(orig)) u += '&hls=1';
     }
     // os players de 2012-2014 só abrem HLS com este sufixo
-    if (engine !== 'html5' && isHls(st.url)) u += '|COMPONENT=HLS';
+    if (engine !== 'html5' && isHls(orig)) u += '|COMPONENT=HLS';
     return u;
   }
   function engineName(e) { return e === 'avplay' ? 'AVPlay' : e === 'sef' ? 'plugin antigo' : 'HTML5'; }
@@ -1361,7 +1414,7 @@
     root.appendChild(msg);
 
     var screen = { el: root }, idx = index, item = null, si = 0, engines = [], ei = 0;
-    var osdTimer = null, watchdog = null, zapTimer = null, playingOk = false, gen = 0, media = null;
+    var osdTimer = null, watchdog = null, zapTimer = null, playingOk = false, media = null, attempt = 0, pendingFails = [];
     var engine = chosenEngine();
 
     var cb = {
@@ -1373,6 +1426,8 @@
         playingOk = true;
         clearTimeout(watchdog);
         Fail.ok(item.streams[si].url);
+        // se esta fonte abriu, a internet funciona: as anteriores falharam de verdade
+        each(uniq(pendingFails.splice(0)), function (u) { if (u !== item.streams[si].url) Fail.mark(u); });
         diagLog('tocando ' + item.name + ' (stream ' + (si + 1) + ', ' + media.kind + ')');
       },
       onTime: function () { if (!playingOk) cb.onPlaying(); },
@@ -1408,18 +1463,20 @@
     function newMedia(e) {
       if (media) media.destroy();
       engine = e;
-      media = makePlayer(e, surface, cb);
+      var token = ++attempt;
+      media = makePlayer(e, surface, guardCb(cb, function () { return token === attempt && !screen.destroyed; }));
     }
+    function stopMedia() { attempt++; clearTimeout(watchdog); if (media) media.destroy(); media = null; }
     function tune(i) {
       idx = (i + list.length) % list.length;
       item = list[idx];
-      gen++;
       hide(msg, true);
       engines = enginesAvailable();
       var pref = chosenEngine();
       engines.sort(function (a, b) { return (a === pref ? 0 : 1) - (b === pref ? 0 : 1); });
       ei = 0;
-      if (engine !== engines[0] || !media) newMedia(engines[0]);
+      engine = engines[0];
+      pendingFails = [];
       renderInfo();
       showOsd(true);
       Lists.addRecent(item);
@@ -1428,24 +1485,33 @@
     function tryStream(i) {
       si = i;
       playingOk = false;
-      var st = item.streams[i], my = gen;
+      newMedia(engines[ei] || engine);
+      var st = item.streams[i], my = attempt;
       clearTimeout(watchdog);
-      watchdog = setTimeout(function () { if (my === gen && !playingOk) { diagLog('sem imagem em 20 s'); Diag.error = 'tempo esgotado'; failStream(); } }, 20000);
+      watchdog = setTimeout(function () { if (my === attempt && !playingOk) { diagLog('sem imagem em 20 s'); Diag.error = 'tempo esgotado'; failStream(); } }, 20000);
       hide(spinner, false);
       media.load(streamUrl(st, media.kind), 0);
     }
     function failStream() {
       if (screen.destroyed || playingOk) return;
       clearTimeout(watchdog);
-      var my = gen;
+      var my = attempt, st = item.streams[si];
+      // sem a ponte, a TV não manda user-agent nem referer: a falha dessas fontes não conta
+      if (PONTE || !(st.ua || st.ref)) pendingFails.push(st.url);
       // pausa curta: alguns players disparam vários erros seguidos para a mesma tentativa
       setTimeout(function () {
-        if (my !== gen || screen.destroyed || playingOk) return;
+        if (my !== attempt || screen.destroyed || playingOk) return;
         if (si < item.streams.length - 1) { tryStream(si + 1); return; }
-        if (ei < engines.length - 1) { ei++; diagLog('tentando com ' + engines[ei]); newMedia(engines[ei]); renderInfo(); tryStream(0); return; }
-        each(item.streams, function (s) { Fail.mark(s.url); });
+        if (ei < engines.length - 1) { ei++; diagLog('tentando com ' + engines[ei]); engine = engines[ei]; renderInfo(); tryStream(0); return; }
+        stopMedia();
         showMsg('Este canal não abriu agora.', 'Pode estar fora do ar ou num formato que esta TV não lê. ▲▼ ou CH troca de canal; Voltar sai.'
           + (PONTE ? '' : ' Muitos canais só abrem com a ponte ligada (veja o LEIA-ME).'));
+        // só anota a falha se a TV estiver com internet; senão o problema é a conexão, não o canal
+        var urls = uniq(pendingFails.splice(0)), here = idx;
+        checkOnline(function (online) {
+          if (online) { each(urls, function (u) { Fail.mark(u); }); return; }
+          if (!screen.destroyed && here === idx && !isHidden(msg)) showMsg('A TV parece estar sem internet.', 'Confira a conexão. Este canal não foi marcado como fora do ar.');
+        });
       }, 300);
     }
     function zap(dir) {
@@ -1455,8 +1521,10 @@
       renderInfo();
       showOsd(true);
       hide(msg, true);
-      gen++;
-      clearTimeout(watchdog);
+      // para o canal atual na hora: nada que ele ainda avisar vale para o próximo
+      stopMedia();
+      pendingFails = [];
+      hide(spinner, false);
       // espera a pessoa parar de apertar antes de abrir o stream
       zapTimer = setTimeout(function () { tune(idx); }, 600);
     }
@@ -1472,7 +1540,6 @@
       Store.set('engine', next);
       toast('Player: ' + engineName(next));
       diagLog('player trocado para ' + next);
-      newMedia(next);
       tune(idx);
     }
 
@@ -1514,11 +1581,9 @@
       Focus.set(bNext);
     };
     screen.onHide = function () {
-      gen++;
       screensaver(true);
-      clearTimeout(osdTimer); clearTimeout(watchdog); clearTimeout(zapTimer);
-      if (media) media.destroy();
-      media = null;
+      clearTimeout(osdTimer); clearTimeout(zapTimer);
+      stopMedia();
       removeClass(document.documentElement, 'playing');
     };
     screen.initialFocus = function () { return bNext; };
@@ -1552,7 +1617,7 @@
     root.appendChild(el('div', 'osd-tips radio-tips', 'CH ▲▼: troca de rádio  ·  Amarelo (C): troca o player  ·  Vermelho (A): diagnóstico'));
 
     var screen = { el: root }, idx = index, item = null, media = null, engine = null, engines = [], ei = 0;
-    var stopped = false, playingOk = false, gen = 0, watchdog = null, img = null;
+    var stopped = false, playingOk = false, attempt = 0, watchdog = null, img = null;
     var cb = {
       onReady: function () { }, onTime: function () { if (!playingOk) cb.onPlaying(); },
       onWaiting: function () { if (!stopped && !playingOk) setText(rState, 'Conectando…'); },
@@ -1586,7 +1651,13 @@
       img.src = viaPonte(item.logo);
       logo.appendChild(img);
     }
-    function newMedia(e) { if (media) media.destroy(); engine = e; media = makePlayer(e, surface, cb); }
+    function newMedia(e) {
+      if (media) media.destroy();
+      engine = e;
+      var token = ++attempt;
+      media = makePlayer(e, surface, guardCb(cb, function () { return token === attempt && !screen.destroyed; }));
+    }
+    function stopMedia() { attempt++; clearTimeout(watchdog); if (media) media.destroy(); media = null; }
     function tune(i) {
       idx = (i + list.length) % list.length;
       item = list[idx];
@@ -1595,7 +1666,7 @@
       var pref = chosenEngine();
       engines.sort(function (a, b) { return (a === pref ? 0 : 1) - (b === pref ? 0 : 1); });
       ei = 0;
-      if (!media || engine !== engines[0]) newMedia(engines[0]);
+      engine = engines[0];
       render();
       setLogo();
       Lists.addRecent(item);
@@ -1603,32 +1674,34 @@
       play();
     }
     function play() {
-      gen++;
       playingOk = false;
-      var my = gen;
+      newMedia(engines[ei] || engine || chosenEngine());
+      var my = attempt;
       setText(rState, 'Conectando…');
       clearTimeout(watchdog);
-      watchdog = setTimeout(function () { if (my === gen && !playingOk) { Diag.error = 'tempo esgotado'; fail(); } }, 20000);
+      watchdog = setTimeout(function () { if (my === attempt && !playingOk) { Diag.error = 'tempo esgotado'; fail(); } }, 20000);
       media.load(streamUrl({ url: item.url }, engine), 0);
     }
     function fail() {
       if (screen.destroyed || playingOk || stopped) return;
       clearTimeout(watchdog);
-      var my = gen;
+      var my = attempt;
       setTimeout(function () {
-        if (my !== gen || screen.destroyed || playingOk || stopped) return;
-        if (ei < engines.length - 1) { ei++; newMedia(engines[ei]); play(); return; }
-        Fail.mark(item.url);
+        if (my !== attempt || screen.destroyed || playingOk || stopped) return;
+        if (ei < engines.length - 1) { ei++; play(); return; }
+        stopMedia();
+        var it = item;
         setText(rState, 'Esta rádio não abriu agora. Use Próxima ou CH para trocar.' + (PONTE ? '' : ' Rádios em HTTPS só abrem com a ponte.'));
+        checkOnline(function (online) {
+          if (online) { Fail.mark(it.url); return; }
+          if (!screen.destroyed && it === item) setText(rState, 'A TV parece estar sem internet. Confira a conexão.');
+        });
       }, 300);
     }
     function toggle() {
-      if (stopped) { stopped = false; if (!media) newMedia(engines[ei] || chosenEngine()); render(); play(); return; }
+      if (stopped) { stopped = false; render(); play(); return; }
       stopped = true;
-      gen++;
-      clearTimeout(watchdog);
-      if (media) media.destroy();
-      media = null;
+      stopMedia();
       setText(rState, 'Parada');
       render();
     }
@@ -1641,7 +1714,6 @@
         var next = av[(av.indexOf(engine) + 1) % av.length];
         Store.set('engine', next);
         toast('Player: ' + engineName(next));
-        newMedia(next);
         tune(idx);
         return true;
       }
@@ -1651,11 +1723,8 @@
     };
     screen.onShow = function () { screensaver(false); tune(idx); };
     screen.onHide = function () {
-      gen++;
       screensaver(true);
-      clearTimeout(watchdog);
-      if (media) media.destroy();
-      media = null;
+      stopMedia();
     };
     screen.initialFocus = function () { return bPP; };
     return screen;
@@ -1748,6 +1817,6 @@
     try { widgetAPI.sendReadyEvent(); } catch (e) { /* fora da TV */ }
   }
 
-  window.TVComum = { parseM3U: parseM3U, streamUrl: streamUrl, Fail: Fail, Settings: Settings };
+  window.TVComum = { parseM3U: parseM3U, streamUrl: streamUrl, Fail: Fail, Settings: Settings, isLocalUrl: isLocalUrl, viaPonte: viaPonte };
   window.onload = start;
 })();

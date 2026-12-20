@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://oplanob.com/tvcomum" version="1.3.0" viewmodes="maximized">
-    <tizen:application id="TVComum001.TVComum" package="TVComum001" required_version="2.3"/>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://oplanob.com/tvcomum" version="1.4.0" viewmodes="maximized">
+    <tizen:application id="TVComum001.TVComum" package="TVComum001" required_version="4.0"/>
     <content src="index.html"/>
     <name>TVComum</name>
     <description>TV ao vivo e rádios abertas (listas do iptv-org e do Radio Browser).</description>

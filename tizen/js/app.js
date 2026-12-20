@@ -9,7 +9,7 @@
 
   // ================================================================ configuração
 
-  const VERSION = '1.3';
+  const VERSION = '1.4';
   const IPTV = 'https://iptv-org.github.io/iptv/';
   const IPTV_API = 'https://iptv-org.github.io/api/';
   const RB_BOOT = 'https://all.api.radio-browser.info/json/servers';
@@ -86,7 +86,9 @@
   }
   function icon(name) { const s = el('span', 'ico'); s.innerHTML = ICONS[name] || ''; return s; }
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const initials = (n) => String(n || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || '?';
+  // primeira letra das duas primeiras palavras, pulando pontuação (sem regex \p{L}, que TVs antigas não aceitam)
+  const initials = (n) => String(n || '').split(/\s+/).map((w) => w.replace(/^[\u0000-\u002f\u003a-\u0040\u005b-\u0060\u007b-\u00bf\u2000-\u206f]+/, ''))
+    .filter((w) => w && !/^[\ud800-\udfff]/.test(w)).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase() || '?';
   function toast(msg) {
     const t = document.getElementById('toast');
     t.textContent = msg;
@@ -172,34 +174,73 @@
   };
   function compact(item) { const o = Object.assign({}, item); delete o._el; return o; }
 
+  // Falhas por endereço: guarda as datas das últimas falhas e só conta as dos últimos 3 dias.
+  const FAIL_WINDOW = 3 * 24 * 3600 * 1000;
   const Fail = {
-    all() { return Store.get('fail', {}); },
-    mark(url) { const a = this.all(); const f = a[url] || { n: 0 }; f.n++; f.t = Date.now(); a[url] = f; this.save(a); },
+    all() { return Store.get('fail2', {}); },
+    recent(map, url) { const now = Date.now(); return (map[url] || []).filter((t) => now - t < FAIL_WINDOW); },
+    mark(url) { const a = this.all(); a[url] = this.recent(a, url).concat(Date.now()).slice(-5); this.save(a); },
     ok(url) { const a = this.all(); if (a[url]) { delete a[url]; this.save(a); } },
     save(a) {
-      const keys = Object.keys(a).sort((x, y) => a[y].t - a[x].t);
-      keys.slice(800).forEach((k) => delete a[k]);
-      Store.set('fail', a);
+      const last = (k) => a[k][a[k].length - 1] || 0;
+      const keys = Object.keys(a).sort((x, y) => last(y) - last(x));
+      keys.forEach((k, i) => { if (i >= 800 || !this.recent(a, k).length) delete a[k]; });
+      Store.set('fail2', a);
     },
-    clear() { Store.set('fail', {}); },
+    clear() { Store.set('fail2', {}); },
     // um item está "fora do ar" se todas as fontes falharam 2+ vezes nos últimos 3 dias
     isDead(item, map) {
       map = map || this.all();
-      const urls = item.kind === 'tv' ? item.streams.map((s) => s.url) : [item.url];
-      return urls.every((u) => map[u] && map[u].n >= 2 && Date.now() - map[u].t < 3 * 24 * 3600 * 1000);
+      const urls = item.kind === 'tv' ? item.streams.map((st) => st.url) : [item.url];
+      return urls.length > 0 && urls.every((u) => this.recent(map, u).length >= 2);
     },
   };
+
+  // Endereços da rede de casa (roteador, câmeras...) vindos das listas públicas são ignorados
+  function isLocalUrl(u) {
+    const m = /^(https?):\/\/(?:[^@\/?#]*@)?(\[[^\]]*\]|[^:\/?#]*)/i.exec(String(u || ''));
+    if (!m) return true;
+    let h = m[2].toLowerCase().replace(/\.$/, '');
+    if (h.charAt(0) === '[') {
+      h = h.slice(1, -1);
+      return h === '::1' || h === '::' || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || /^::ffff:/.test(h) || /^64:ff9b:/.test(h);
+    }
+    if (!h || h === 'localhost' || h.indexOf('.') < 0 || /\.(local|localhost|lan|home|internal|intranet|localdomain|home\.arpa)$/.test(h)) return true;
+    const p = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
+    if (p) {
+      const a = +p[1], b = +p[2];
+      return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19));
+    }
+    return /^[0-9a-fx.]+$/.test(h);   // formas numéricas estranhas (0x7f.1, 2130706433)
+  }
+  const safeUrl = (u) => (u && !isLocalUrl(u) ? u : '');
+
+  // Antes de dar um canal ou rádio como fora do ar, confere se a TV está com internet
+  let onlineCache = { t: 0, ok: true };
+  function checkOnline(cb) {
+    if (navigator.onLine === false) { cb(false); return; }
+    if (Date.now() - onlineCache.t < 30000) { cb(onlineCache.ok); return; }
+    fetchText(IPTV_API + 'countries.json?online=' + Date.now(), 8000).then(() => true, () => false).then((ok) => {
+      onlineCache = { t: Date.now(), ok: ok };
+      cb(ok);
+    });
+  }
 
   // ================================================================ rede
 
   const Net = { ok: 0, fail: 0, last: '' };
   async function fetchText(url, timeout) {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), timeout || 25000);
+    // AbortController só existe a partir do Chromium 66; nas TVs mais antigas o limite de tempo vem do Promise.race
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    let timer = null;
+    const limit = new Promise((resolve, reject) => {
+      timer = setTimeout(() => { if (ctl) ctl.abort(); reject(new Error('tempo esgotado')); }, timeout || 25000);
+    });
     try {
-      const r = await fetch(url, { signal: ctl.signal });
+      const r = await Promise.race([fetch(url, ctl ? { signal: ctl.signal } : {}), limit]);
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      const t = await r.text();
+      const t = await Promise.race([r.text(), limit]);
       Net.ok++;
       return t;
     } catch (e) {
@@ -228,6 +269,8 @@
       } else if (line.indexOf('#EXTVLCOPT:') === 0) {
         const m = line.match(/^#EXTVLCOPT:http-(referrer|user-agent)=(.*)$/);
         if (m) opts[m[1] === 'referrer' ? 'ref' : 'ua'] = m[2].trim();
+      } else if (line[0] !== '#' && cur && isLocalUrl(line)) {
+        cur = null;
       } else if (line[0] !== '#' && cur) {
         let name = cur.raw;
         const labels = [];
@@ -240,11 +283,11 @@
         if (opts.ref) stream.ref = opts.ref;
         let item = byKey.get(id);
         if (!item) {
-          item = { kind: 'tv', id: id, name: name, logo: cur.attrs['tvg-logo'] || '', group: cur.attrs['group-title'] || '', labels: labels, streams: [] };
+          item = { kind: 'tv', id: id, name: name, logo: safeUrl(cur.attrs['tvg-logo']), group: cur.attrs['group-title'] || '', labels: labels, streams: [] };
           byKey.set(id, item);
         }
         item.streams.push(stream);
-        if (!item.logo && cur.attrs['tvg-logo']) item.logo = cur.attrs['tvg-logo'];
+        if (!item.logo) item.logo = safeUrl(cur.attrs['tvg-logo']);
         cur = null;
       }
     }
@@ -303,8 +346,8 @@
     },
     toItem(s) {
       return {
-        kind: 'radio', id: s.stationuuid, name: (s.name || '').trim(), logo: s.favicon || '',
-        url: s.url_resolved || s.url, tags: String(s.tags || '').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 6),
+        kind: 'radio', id: s.stationuuid, name: (s.name || '').trim(), logo: safeUrl(s.favicon),
+        url: safeUrl(s.url_resolved || s.url), tags: String(s.tags || '').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 6),
         cc: String(s.countrycode || '').toLowerCase(), country: s.country || '', codec: s.codec || '', bitrate: s.bitrate || 0, hls: !!s.hls,
       };
     },
@@ -560,7 +603,7 @@
           if (opts.onLoaded) opts.onLoaded(false);
           return;
         }
-        const list = visibleItems(items || []);
+        const list = opts.keepAll ? (items || []) : visibleItems(items || []);
         const shown = list.slice(0, opts.max || ROW_MAX);
         const failMap = Fail.all();
         shown.forEach((it, i) => rail.appendChild(itemCard(it, list, i, { title: title }, failMap)));
@@ -636,8 +679,8 @@
         explore.appendChild(button('Categorias', () => App.push(CategoriesScreen()), 'grid', 'x:cats'));
         explore.appendChild(button('Atualizar listas', () => refreshAll(), 'refresh', 'x:refresh'));
         explore.appendChild(button('Ajustes', () => App.push(SettingsScreen()), 'gear', 'x:settings'));
-        shelves.push(Shelf('Favoritos', (cb) => cb(null, Lists.favs('tv')), { instant: true, onLoaded: autoFocus }));
-        shelves.push(Shelf('Assistidos recentemente', (cb) => cb(null, Lists.recents('tv')), { instant: true, onLoaded: autoFocus }));
+        shelves.push(Shelf('Favoritos', (cb) => cb(null, Lists.favs('tv')), { instant: true, keepAll: true, onLoaded: autoFocus }));
+        shelves.push(Shelf('Assistidos recentemente', (cb) => cb(null, Lists.recents('tv')), { instant: true, keepAll: true, onLoaded: autoFocus }));
         const countryShelf = Shelf('…', (cb) => TV.playlist('countries/' + st.country + '.m3u', cb), {
           onLoaded: autoFocus, more: () => App.push(ListScreen('tv', countryTitle, (cb) => TV.playlist('countries/' + st.country + '.m3u', cb))),
         });
@@ -653,8 +696,8 @@
         explore.appendChild(button('Gêneros', () => App.push(GenresScreen()), 'grid', 'x:genres'));
         explore.appendChild(button('Atualizar listas', () => refreshAll(), 'refresh', 'x:refresh'));
         explore.appendChild(button('Ajustes', () => App.push(SettingsScreen()), 'gear', 'x:settings'));
-        shelves.push(Shelf('Favoritas', (cb) => cb(null, Lists.favs('radio')), { instant: true, onLoaded: autoFocus }));
-        shelves.push(Shelf('Ouvidas recentemente', (cb) => cb(null, Lists.recents('radio')), { instant: true, onLoaded: autoFocus }));
+        shelves.push(Shelf('Favoritas', (cb) => cb(null, Lists.favs('radio')), { instant: true, keepAll: true, onLoaded: autoFocus }));
+        shelves.push(Shelf('Ouvidas recentemente', (cb) => cb(null, Lists.recents('radio')), { instant: true, keepAll: true, onLoaded: autoFocus }));
         const cc = st.country;
         const topShelf = Shelf('Mais ouvidas', (cb) => Radio.search({ countrycode: cc.toUpperCase() }, cb, 'cc:' + cc), {
           onLoaded: autoFocus,
@@ -1189,9 +1232,17 @@
         cb.onWaiting();
         if (hasHlsJs() && !/\.(mp4|m4v|webm)(\?|$)/i.test(src.url)) {
           hls = new Hls({ enableCEA708Captions: true, renderTextTracksNatively: true, enableWebVTT: true, lowLatencyMode: false });
+          let netRetry = 0, mediaRetry = 0;
           hls.on(Hls.Events.ERROR, (ev, d) => {
             if (!d.fatal) return;
             diagLog('hls.js erro ' + d.type + ' ' + d.details);
+            // como recomenda o hls.js: rede -> startLoad(); mídia -> recoverMediaError() (e depois troca o codec de áudio)
+            if (d.type === Hls.ErrorTypes.NETWORK_ERROR && netRetry < 1) { netRetry++; hls.startLoad(); return; }
+            if (d.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetry < 2) {
+              if (mediaRetry++ === 1) { try { hls.swapAudioCodec(); } catch (e) { /* ok */ } }
+              hls.recoverMediaError();
+              return;
+            }
             cb.onError('hls.js ' + d.details);
           });
           hls.on(Hls.Events.MANIFEST_PARSED, () => { v.play().catch(() => {}); });
@@ -1261,6 +1312,15 @@
     };
   }
 
+  // Cada tentativa de reprodução tem seu próprio player e seus próprios avisos: um aviso que chega
+  // de uma tentativa antiga (canal anterior, fonte anterior) é ignorado.
+  function guardCb(cb, isCurrent) {
+    const g = {};
+    Object.keys(cb).forEach((k) => { g[k] = function () { if (isCurrent()) return cb[k].apply(cb, arguments); return undefined; }; });
+    return g;
+  }
+  const NullMedia = (kind) => ({ kind: kind, load() {}, play() {}, pause() {}, paused: () => true, textTracks: () => [], selectText() {}, selectedText: () => -1, destroy() {} });
+
   // ================================================================ player de TV
 
   function TvPlayer(list, index, ctx) {
@@ -1302,7 +1362,7 @@
     root.appendChild(msg);
 
     let idx = index, streamIdx = 0, watchdog = null, osdTimer = null, failed = false, started = false, zapTimer = null;
-    let subTimer = null, triedFallback = false;
+    let subTimer = null, triedFallback = false, attempt = 0, engine = null, pendingFails = [];
     const screen = { el: root };
     const CC = { get: () => Store.get('cc', { on: false, label: '' }), set: (v) => Store.set('cc', v) };
     const cb = {
@@ -1331,6 +1391,8 @@
           started = true;
           const it = list[idx];
           Fail.ok(it.streams[streamIdx].url);
+          // se esta fonte abriu, a internet está funcionando: as fontes anteriores falharam de verdade
+          pendingFails.splice(0).forEach((u) => Fail.mark(u));
           Lists.addRecent(it);
           diagLog('tocando ' + it.name);
         }
@@ -1340,14 +1402,25 @@
       onError(e) { onError(e); },
     };
     let media = null;
+    // cria um player novo para cada tentativa; avisos de tentativas anteriores são descartados
     function makeMedia(kind) {
       if (media) media.destroy();
-      media = kind === 'hlsjs' ? HlsMedia(surface, cb) : kind === 'avplay' ? AvPlayMedia(surface, cb) : Html5Media(surface, cb, false);
+      engine = kind;
+      const token = ++attempt;
+      const g = guardCb(cb, () => token === attempt && !screen.destroyed);
+      media = kind === 'hlsjs' ? HlsMedia(surface, g) : kind === 'avplay' ? AvPlayMedia(surface, g) : Html5Media(surface, g, false);
       Diag.backend = media.kind;
+    }
+    function stopMedia() {
+      attempt++;
+      clearTimeout(watchdog);
+      if (media) media.destroy();
+      media = NullMedia(engine);
     }
     // com o closed caption ligado, os canais abrem pelo hls.js (que lê o CC); senão, pelo player da Samsung
     const defaultEngine = () => (CC.get().on && hasHlsJs() ? 'hlsjs' : hasAvPlay() ? 'avplay' : hasHlsJs() ? 'hlsjs' : 'html5');
-    makeMedia(defaultEngine());
+    engine = defaultEngine();
+    media = NullMedia(engine);
 
     function syncCC() {
       const tracks = media.textTracks ? media.textTracks() : [];
@@ -1356,7 +1429,7 @@
       bCC.querySelector('.lbl').textContent = t ? 'Legendas: ' + t.label : (CC.get().on && media.kind === 'hlsjs' ? 'Legendas: procurando…' : 'Legendas');
     }
     function switchEngine(kind) {
-      makeMedia(kind);
+      engine = kind;
       diagLog('motor de vídeo: ' + kind);
       play(true);
     }
@@ -1419,8 +1492,11 @@
       renderInfo();
       showOsd();
       clearTimeout(watchdog);
+      // o hls.js não consegue mandar user-agent próprio; o player da Samsung consegue
+      makeMedia(s.ua && engine === 'hlsjs' && hasAvPlay() ? 'avplay' : engine);
+      const token = attempt;
       // se nada tocar em 20 s, considera que a fonte não funciona
-      watchdog = setTimeout(() => { if (!started) onError('tempo esgotado'); }, 20000);
+      watchdog = setTimeout(() => { if (token === attempt && !started) onError('tempo esgotado'); }, 20000);
       diagLog('abrindo ' + it.name + ' [' + (streamIdx + 1) + '/' + it.streams.length + '] ' + s.url);
       media.load(s);
       syncCC();
@@ -1435,25 +1511,46 @@
       if (media.kind === 'hlsjs' && hasAvPlay() && !triedFallback) {
         triedFallback = true;
         diagLog('modo legendas falhou (' + e + '); tentando o player padrão');
-        makeMedia('avplay');
+        engine = 'avplay';
         play(true);
         return;
       }
-      if (triedFallback && CC.get().on && hasHlsJs() && media.kind !== 'hlsjs') makeMedia('hlsjs');
-      Fail.mark(it.streams[streamIdx].url);
+      if (triedFallback && CC.get().on && hasHlsJs() && media.kind !== 'hlsjs') engine = 'hlsjs';
+      const s = it.streams[streamIdx];
+      // a TV não consegue mandar o "referer" que algumas fontes exigem: a falha delas não conta
+      if (!s.ref) pendingFails.push(s.url);
+      else diagLog('esta fonte exige referer, que a TV não envia');
       if (streamIdx < it.streams.length - 1) { streamIdx++; diagLog('tentando outra fonte'); play(); return; }
+      stopMedia();
       spinner.hidden = true;
+      showMsg('Este canal não está transmitindo agora.', it.streams.every((x) => x.ref)
+        ? 'Este canal exige um cabeçalho que a TV não consegue enviar. Use Próximo (ou CH+).'
+        : 'Use Próximo (ou CH+) para seguir para o canal seguinte.');
+      // só anota a falha se a TV estiver com internet; senão o problema é a conexão, não o canal
+      const urls = pendingFails.splice(0), here = idx;
+      checkOnline((online) => {
+        if (online) { urls.forEach((u) => Fail.mark(u)); return; }
+        if (!screen.destroyed && here === idx && !msg.hidden) showMsg('A TV parece estar sem internet.', 'Confira a conexão. Este canal não foi marcado como fora do ar.');
+      });
+    }
+    function showMsg(title, small) {
       msg.innerHTML = '';
-      msg.appendChild(document.createTextNode('Este canal não está transmitindo agora.'));
-      msg.appendChild(el('small', null, 'Use Próximo (ou CH+) para seguir para o canal seguinte.'));
+      msg.appendChild(document.createTextNode(title));
+      msg.appendChild(el('small', null, small));
       msg.hidden = false;
       showOsd(true);
       Focus.set(bNext);
     }
     function zap(dir) {
       if (list.length < 2) return;
+      // para o canal atual na hora: nada que ele ainda avisar vale para o próximo
+      stopMedia();
+      pendingFails = [];
+      failed = false;
       idx = (idx + dir + list.length) % list.length;
       streamIdx = 0;
+      msg.hidden = true;
+      spinner.hidden = false;
       renderInfo();
       showOsd();
       // espera um instante para não abrir cada canal no meio de uma sequência de cliques
@@ -1507,8 +1604,8 @@
     };
     screen.onHide = () => {
       screensaver(true);
-      clearTimeout(watchdog); clearTimeout(osdTimer); clearTimeout(zapTimer); clearTimeout(subTimer);
-      media.destroy();
+      clearTimeout(osdTimer); clearTimeout(zapTimer); clearTimeout(subTimer);
+      stopMedia();
       document.documentElement.classList.remove('playing');
     };
     screen.initialFocus = () => bPP;
@@ -1540,7 +1637,7 @@
     now.appendChild(infoBox);
     root.appendChild(now);
 
-    let idx = index, media = null, engine = null, started = false, failed = false, watchdog = null, zapTimer = null, triedOther = false;
+    let idx = index, media = null, engine = null, started = false, failed = false, watchdog = null, zapTimer = null, triedOther = false, attempt = 0;
     const screen = { el: root };
     const cb = {
       onWaiting() { if (!started) setStatus('Sintonizando…'); },
@@ -1574,8 +1671,16 @@
     function makeMedia(kind) {
       if (media) media.destroy();
       engine = kind;
-      media = kind === 'avplay' ? AvPlayMedia(surface, cb) : Html5Media(surface, cb, true);
+      const token = ++attempt;
+      const g = guardCb(cb, () => token === attempt && !screen.destroyed);
+      media = kind === 'avplay' ? AvPlayMedia(surface, g) : Html5Media(surface, g, true);
       Diag.backend = media.kind;
+    }
+    function stopMedia() { attempt++; clearTimeout(watchdog); if (media) media.destroy(); media = null; }
+    function arm() {
+      const token = attempt;
+      clearTimeout(watchdog);
+      watchdog = setTimeout(() => { if (token === attempt && !started) onError('tempo esgotado'); }, 15000);
     }
     // rádios em HLS vão para o AVPlay; MP3/AAC tocam no <audio> do navegador
     function preferred(it) { return it.hls && hasAvPlay() ? 'avplay' : 'audio'; }
@@ -1596,10 +1701,8 @@
       started = false; failed = false; triedOther = false;
       render();
       setStatus('Sintonizando…');
-      const want = preferred(it);
-      if (!media || engine !== want) makeMedia(want);
-      clearTimeout(watchdog);
-      watchdog = setTimeout(() => { if (!started) onError('tempo esgotado'); }, 15000);
+      makeMedia(preferred(it));
+      arm();
       diagLog('abrindo rádio ' + it.name + ' ' + it.url);
       media.load({ url: it.url });
     }
@@ -1612,19 +1715,24 @@
         triedOther = true;
         diagLog('trocando de motor após: ' + e);
         makeMedia(engine === 'avplay' ? 'audio' : 'avplay');
-        clearTimeout(watchdog);
-        watchdog = setTimeout(() => { if (!started) onError('tempo esgotado'); }, 15000);
+        arm();
         media.load({ url: it.url });
         return;
       }
       failed = true;
-      clearTimeout(watchdog);
-      Fail.mark(it.url);
+      stopMedia();
       setStatus('Esta rádio não está transmitindo agora. Use Próxima.', true);
       Focus.set(bNext);
+      const here = idx;
+      checkOnline((online) => {
+        if (online) { Fail.mark(it.url); return; }
+        if (!screen.destroyed && here === idx && failed) setStatus('A TV parece estar sem internet. Confira a conexão.', true);
+      });
     }
     function zap(dir) {
       if (list.length < 2) return;
+      stopMedia();
+      started = false; failed = false;
       idx = (idx + dir + list.length) % list.length;
       render();
       setStatus('Sintonizando…');
@@ -1656,7 +1764,7 @@
       }
     };
     screen.onShow = () => play();
-    screen.onHide = () => { clearTimeout(watchdog); clearTimeout(zapTimer); if (media) media.destroy(); };
+    screen.onHide = () => { clearTimeout(zapTimer); stopMedia(); };
     screen.initialFocus = () => bPP;
     return screen;
   }
@@ -1737,12 +1845,23 @@
       if (f._onSelect) f._onSelect();
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { const s = App.top(); if (s && s.el.classList.contains('player')) App.pop(); }
+      if (!document.hidden) return;
+      const s = App.top();
+      if (s && (s.el.classList.contains('player') || s.el.classList.contains('radio-screen'))) App.pop();
     });
+    try {
+      const d = document.createElement('div');
+      d.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden';
+      d.appendChild(document.createElement('div'));
+      d.appendChild(document.createElement('div'));
+      document.body.appendChild(d);
+      if (d.scrollHeight !== 1) document.documentElement.classList.add('no-flexgap');
+      d.parentNode.removeChild(d);
+    } catch (e) { /* ok */ }
     App.push(HomeScreen());
   }
 
-  window.TVComum = { parseM3U: parseM3U, Fail: Fail };
+  window.TVComum = { parseM3U: parseM3U, Fail: Fail, isLocalUrl: isLocalUrl, initials: initials };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();

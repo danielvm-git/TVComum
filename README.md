@@ -32,9 +32,18 @@ Com o modo legendas ligado, os canais seguintes também abrem por ele. Se um can
 
 ## Canais fora do ar
 
-Muitos endereços das listas públicas caem ou são bloqueados por região. Se todas as fontes de um canal ou rádio falham duas vezes em três dias, o item é escondido. Em Ajustes dá para mostrar os escondidos de novo, trocar o país da tela inicial e forçar o download das listas.
+Muitos endereços das listas públicas caem ou são bloqueados por região. O app guarda a data de cada falha e esconde um canal ou rádio quando todas as fontes dele falharam duas vezes nos últimos três dias. As regras para não esconder à toa:
+
+- uma falha só conta se a TV estiver com internet. Antes de anotar, o app confere a conexão; se a rede caiu, ele avisa "a TV parece estar sem internet" e não marca nada;
+- falhas com mais de três dias deixam de contar, e uma fonte que volta a tocar fica limpa;
+- Favoritos e Recentes nunca escondem nada;
+- na TV com Tizen, fontes que exigem o cabeçalho *referer* (a TV não consegue enviá-lo) não contam como falha.
+
+Em Ajustes dá para mostrar os escondidos de novo, dar nova chance a todos, trocar o país da tela inicial e forçar o download das listas. Endereços da rede de casa (roteador, câmeras, `localhost`, `.local`) que apareçam numa lista são ignorados.
 
 ## Instalar
+
+A versão para Tizen precisa de uma TV com Tizen 4.0 ou mais nova (Samsung de 2018 em diante).
 
 1. Na TV, ative o Modo Desenvolvedor: em *Aplicativos*, digite `1 2 3 4 5` no controle, ligue o *Developer Mode*, informe o IP do computador e reinicie a TV.
 2. Rode `sh empacotar.sh` para gerar `dist/TVComum-<versão>.wgt`.
@@ -46,7 +55,9 @@ A pasta `orsay/` tem uma versão para as Smart TVs Samsung das séries E, F e H,
 
 **Instalar pelo pendrive.** Formate um pendrive em FAT32 e rode `sh orsay/preparar-pendrive.sh /caminho/do/pendrive`. O script cria a pasta `TVComum` na raiz. O AcervoTV pode ficar no mesmo pendrive, numa pasta `AcervoTV` ao lado; passe a pasta dele como terceiro argumento para copiar os dois de uma vez. Com a TV desligada, espete o pendrive, ligue a TV e abra o app em *Smart Hub > Mais apps*. Ele só aparece com o pendrive espetado.
 
-**Ponte.** Essas TVs costumam não abrir as conexões seguras (HTTPS) de hoje, e a maioria das listas, rádios e canais usa HTTPS. Para isso existe `orsay/ponte.py`, que roda no computador (`python3 orsay/ponte.py`) e repassa os pedidos da TV. A ponte reescreve as playlists HLS para que cada pedaço do vídeo também passe por ela, aplica o user-agent e o referer que alguns canais exigem, e atende também o AcervoTV. Ponha o endereço que ela mostra em `TVComum/js/config.js` no pendrive, ou passe-o como segundo argumento do `preparar-pendrive.sh`. A ponte não acessa endereços da rede local, só a internet.
+**Ponte.** Essas TVs costumam não abrir as conexões seguras (HTTPS) de hoje, e a maioria das listas, rádios e canais usa HTTPS. Para isso existe `orsay/ponte.py`, que roda no computador (`python3 orsay/ponte.py`) e repassa os pedidos da TV. A ponte reescreve as playlists HLS para que cada pedaço do vídeo também passe por ela, aplica o user-agent e o referer que alguns canais exigem, e atende também o AcervoTV. Ponha o endereço que ela mostra em `TVComum/js/config.js` no pendrive, ou passe-o como segundo argumento do `preparar-pendrive.sh`.
+
+A ponte não pede senha nem cadastro, mas não vira porta de entrada para a sua rede: ela só busca endereços da internet, conferindo cada redirecionamento e conectando no mesmo IP que conferiu (o que fecha o truque de *DNS rebinding*); recusa pedidos feitos por páginas da web (com `Origin` ou `Sec-Fetch-Site` de outro site) e pedidos com nome de host estranho; não libera respostas para outros sites; limita as conexões simultâneas; e não revela detalhes da rede nas mensagens de erro. Ela só reescreve playlists HLS de verdade; listas `.m3u`, vídeo e áudio passam inteiros.
 
 **Controle.** CH+/CH− ou ▲▼ trocam de canal ou de rádio. O amarelo troca o player (AVPlay ou o plugin antigo), o verde ajusta a área do vídeo se a imagem aparecer cortada, e o vermelho mostra o diagnóstico. Se um canal não abre, o app tenta as outras fontes e depois o outro player antes de desistir.
 
@@ -56,12 +67,14 @@ Os testes rodam o app num Chrome sem janela, com o iptv-org e o Radio Browser si
 
 ```sh
 pip install playwright pillow && playwright install chromium
-python3 tests/make_assets.py         # vídeo, rádio, logos e HLS com legenda falsos (precisa de ffmpeg)
-CHROME=/usr/bin/google-chrome python3 tests/test_tvcomum.py
-CHROME=/usr/bin/google-chrome python3 tests/test_cc.py
-CHROME=/usr/bin/google-chrome python3 tests/test_orsay.py   # versão Orsay, em 1280x720
-CHROME=/usr/bin/google-chrome python3 tests/test_filters.py tizen   # filtros combinados (ou: orsay)
+CHROME=/usr/bin/google-chrome sh tests/rodar-todos.sh   # roda tudo; sai com erro se algo falhar
 ```
+
+- `test_ponte.py`: a ponte, com servidores falsos fazendo o papel da internet e de um aparelho da rede de casa (redirecionamento para a rede local, DNS rebinding, pedidos de outros sites, listas e HLS, Range, limite de conexões);
+- `test_tvcomum.py`, `test_cc.py`, `test_orsay.py`, `test_filters.py`: telas, players, closed caption e filtros;
+- `test_robustez.py`: troca de canal enquanto o anterior ainda falha, falhas sem internet, fontes com referer, janela de três dias, Favoritos e Recentes, endereços locais.
+
+Cada verificação imprime `ok` ou `FALHOU`. Os arquivos de exemplo (vídeo, rádio, logos, HLS com legenda) são gerados por `tests/make_assets.py`, que precisa de ffmpeg.
 
 ## Licença
 

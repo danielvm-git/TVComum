@@ -1,6 +1,8 @@
 """Teste de interface do TVComum com iptv-org e Radio Browser simulados (a rede real fica bloqueada aqui)."""
 import json, os, re, sys, urllib.parse
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _check import check, finish
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(ROOT, '..', 'tizen')
@@ -103,9 +105,10 @@ with sync_playwright() as pw:
     print('cc btn:', pg.evaluate("document.querySelector('[data-key=cc]').textContent"))
     print('debug:', pg.evaluate("(()=>{const v=document.querySelector('video'); const t=v.textTracks[0]; return {time:v.currentTime, paused:v.paused, mode:t.mode, kind:t.kind, label:t.label, cues:t.cues?t.cues.length:null, active:t.activeCues?t.activeCues.length:null}})()"))
     print('subtitle text:', repr(pg.evaluate("document.querySelector('.player .subtitle').textContent")))
+    check('o closed caption aparece', 'CLOSED CAPTION' in pg.evaluate("document.querySelector('.player .subtitle').textContent"))
     key('Escape'); pg.wait_for_timeout(300); pg.screenshot(path=os.path.join(OUT, '20_cc.png'))
     print('after esc:', pg.evaluate("(()=>{const s=document.querySelector('.player .subtitle'); const r=s.getBoundingClientRect(); const cs=getComputedStyle(s); return {text:s.textContent, top:r.top, h:r.height, w:r.width, z:cs.zIndex, vis:cs.visibility, disp:cs.display, color:cs.color, t:document.querySelector('video').currentTime}})()"))
     print('log:', pg.evaluate("window.__log.slice(-8)"))
     print('pref:', pg.evaluate("localStorage.getItem('tvcomum.cc')"))
     br.close()
-print('errors:', errs)
+finish(errs)
