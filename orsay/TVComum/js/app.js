@@ -11,7 +11,7 @@
 
   var CFG = window.TVCOMUM_CONFIG || {};
   var PONTE = String(CFG.ponte || '').replace(/\/+$/, '');
-  var VERSION = 'Orsay 1.0';
+  var VERSION = 'Orsay 1.1';
   var IPTV = 'https://iptv-org.github.io/iptv/';
   var IPTV_API = 'https://iptv-org.github.io/api/';
   var RB_HOSTS = ['de1.api.radio-browser.info', 'de2.api.radio-browser.info', 'fi1.api.radio-browser.info'];
@@ -435,7 +435,14 @@
     },
     reveal: function (t) {
       var rail = closest(t, 'rail');
-      if (rail) {
+      if (rail && rail.getAttribute('data-fit')) {
+        // fileira de filtros: só rola quando o botão sairia da área visível
+        var w = rail.parentNode.clientWidth, x = +(rail.getAttribute('data-x') || 0);
+        if (t.offsetLeft + t.offsetWidth - x > w) x = t.offsetLeft + t.offsetWidth - w + 40;
+        if (t.offsetLeft < x) x = Math.max(0, t.offsetLeft - 40);
+        rail.setAttribute('data-x', String(x));
+        setT(rail, -x, 0);
+      } else if (rail) {
         var pad = +(rail.getAttribute('data-pad') || 0);
         if (!pad) { pad = parseFloat(window.getComputedStyle(rail).paddingLeft) || PAD; rail.setAttribute('data-pad', String(pad)); }
         setT(rail, -Math.max(0, t.offsetLeft - pad), 0);
@@ -572,7 +579,8 @@
     if (item.kind === 'tv') {
       var q = item.streams && item.streams[0] && item.streams[0].q;
       var parts = filter([q, (item.labels || []).join(' · ')], function (x) { return !!x; });
-      return parts.join(' · ') || String(item.group || '').replace(/;/g, ', ');
+      return parts.join(' · ') || filter(String(item.group || '').split(';'), function (g) { g = trim(g); return g && g !== 'Undefined'; })
+        .map(function (g) { g = trim(g); return CAT_LABELS[g.toLowerCase()] || g; }).join(', ');
     }
     return filter([(item.tags || []).slice(0, 3).join(', '), item.codec && item.bitrate ? item.codec + ' ' + item.bitrate + 'k' : ''], function (x) { return !!x; }).join(' · ');
   }
@@ -754,6 +762,31 @@
 
   // ================================================================ grade (listas completas)
 
+  // ---- filtros combinados nas listas (ex.: Brasil + Comédia)
+  var CAT_LABELS = {};
+  each(CATEGORIES, function (c) { CAT_LABELS[c[0]] = c[1]; });
+  var countryNames = {};
+  function countryLabelFor(code) { return PT_COUNTRIES[code] || countryNames[code] || code.toUpperCase(); }
+  // o país do canal vem do tvg-id do iptv-org, ex.: "TVCultura.br@SD"
+  function tvCountry(item) { var m = /\.([a-z]{2})(?:@|$)/i.exec(item.id || ''); return m ? m[1].toLowerCase() : ''; }
+  function facetsFor(kind) {
+    if (kind === 'tv') return [
+      { key: 'cat', label: 'Categoria', all: 'Todas',
+        values: function (x) { return filter(String(x.group || '').toLowerCase().split(';').map(trim), function (g) { return g && g !== 'undefined'; }); },
+        name: function (v) { return CAT_LABELS[v] || v.charAt(0).toUpperCase() + v.slice(1); } },
+      { key: 'cc', label: 'País', all: 'Todos', values: function (x) { var c = tvCountry(x); return c ? [c] : []; }, name: countryLabelFor }
+    ];
+    return [
+      { key: 'genre', label: 'Gênero', all: 'Todos',
+        values: function (x) {
+          var t = (x.tags || []).map(function (v) { return v.toLowerCase(); });
+          return filter(RADIO_GENRES, function (g) { return t.indexOf(g[0]) >= 0; }).map(function (g) { return g[0]; });
+        },
+        name: function (v) { var i = findIdx(RADIO_GENRES, function (g) { return g[0] === v; }); return i >= 0 ? RADIO_GENRES[i][1] : v; } },
+      { key: 'cc', label: 'País', all: 'Todos', values: function (x) { return x.cc ? [x.cc] : []; }, name: countryLabelFor }
+    ];
+  }
+
   function ListScreen(kind, title, load) {
     var root = el('div', 'screen list');
     var sc = el('div', 'scroller');
@@ -762,9 +795,12 @@
     sc.appendChild(el('h1', 'list-title', title));
     var sub = el('div', 'list-sub', 'Carregando…');
     sc.appendChild(sub);
+    var facetBox = el('div', 'facets');
+    sc.appendChild(facetBox);
     var grid = el('div', 'grid');
     sc.appendChild(grid);
-    var screen = { el: root }, all = [], shown = 0;
+    var screen = { el: root }, facets = facetsFor(kind), sel = {};
+    var base = [], all = [], shown = 0, hiddenN = 0;
     function appendMore() {
       var failMap = Fail.all(), next = all.slice(shown, shown + COLS * 6);
       each(next, function (it) {
@@ -774,17 +810,77 @@
         c._onFocus = function () { if (idx >= shown - COLS * 2 && shown < all.length) appendMore(); };
         row.appendChild(c);
       });
-    }
-    load(function (err, items) {
-      if (screen.destroyed) return;
-      if (err) { setText(sub, 'Não foi possível carregar esta lista. Confira a conexão.'); return; }
-      var raw = items || [];
-      all = visibleItems(raw);
-      var hiddenN = raw.length - all.length;
-      setText(sub, all.length + (kind === 'tv' ? ' canais' : ' rádios') + (hiddenN ? ' · ' + hiddenN + ' fora do ar escondidos (veja Ajustes)' : ''));
-      appendMore();
       each(grid.querySelectorAll('.grid-row'), function (r, i) { if (i < 2) paintRow(r, COLS); });
+    }
+    function matches(it, skip) {
+      for (var i = 0; i < facets.length; i++) {
+        var f = facets[i];
+        if (f.key !== skip && sel[f.key] && f.values(it).indexOf(sel[f.key]) < 0) return false;
+      }
+      return true;
+    }
+    function renderSub() {
+      var n = all.length, picked = [];
+      each(facets, function (f) { if (sel[f.key]) picked.push(f.name(sel[f.key])); });
+      setText(sub, n + (kind === 'tv' ? (n === 1 ? ' canal' : ' canais') : (n === 1 ? ' rádio' : ' rádios'))
+        + (picked.length ? ' · ' + picked.join(' + ') : '')
+        + (hiddenN ? ' · ' + hiddenN + ' fora do ar escondidos (veja Ajustes)' : ''));
+    }
+    // uma fileira de botões por filtro; as contagens já levam em conta o outro filtro escolhido
+    function renderFacets(focusKey) {
+      clear(facetBox);
+      each(facets, function (f) {
+        var distinct = {}, nd = 0, counts = {};
+        each(base, function (it) { each(f.values(it), function (v) { if (!distinct[v]) { distinct[v] = 1; nd++; } }); });
+        if (nd < 2) return;
+        each(base, function (it) { if (matches(it, f.key)) each(f.values(it), function (v) { counts[v] = (counts[v] || 0) + 1; }); });
+        var vals = Object.keys(counts).sort(function (x, y) { return counts[y] - counts[x] || (f.name(x) < f.name(y) ? -1 : 1); });
+        if (sel[f.key] && vals.indexOf(sel[f.key]) < 0) vals.unshift(sel[f.key]);
+        vals = vals.slice(0, 50);
+        var row = el('div', 'row carousel facet'), track = el('div', 'track'), rail = el('div', 'rail');
+        row.appendChild(el('span', 'facet-label', f.label));
+        var allBtn = button(f.all, function () { pick(f.key, ''); }, null, 'f:' + f.key + ':');
+        if (!sel[f.key]) addClass(allBtn, 'active');
+        rail.appendChild(allBtn);
+        each(vals, function (v) {
+          var b = button(f.name(v), function () { pick(f.key, sel[f.key] === v ? '' : v); }, null, 'f:' + f.key + ':' + v);
+          b.appendChild(el('small', null, String(counts[v] || 0)));
+          if (sel[f.key] === v) addClass(b, 'active');
+          rail.appendChild(b);
+        });
+        rail.setAttribute('data-fit', '1');
+        track.appendChild(rail);
+        row.appendChild(track);
+        facetBox.appendChild(row);
+      });
+      if (focusKey) each(facetBox.querySelectorAll('.focusable'), function (b) { if (b.getAttribute('data-key') === focusKey) Focus.set(b); });
+    }
+    function pick(key, v) {
+      sel[key] = v;
+      all = filter(base, function (it) { return matches(it); });
+      clear(grid);
+      shown = 0;
+      renderSub();
+      appendMore();
+      renderFacets('f:' + key + ':' + v);
+    }
+    var pending = 2, loadErr = null, raw = [];
+    function done() {
+      if (--pending || screen.destroyed) return;
+      if (loadErr) { setText(sub, 'Não foi possível carregar esta lista. Confira a conexão.'); return; }
+      base = visibleItems(raw);
+      hiddenN = raw.length - base.length;
+      all = base.slice();
+      renderSub();
+      renderFacets();
+      appendMore();
       if (App.top() === screen && (!Focus.cur || !contains(root, Focus.cur))) Focus.set(grid.querySelector('.lcard'));
+    }
+    load(function (err, items) { loadErr = err; raw = items || []; done(); });
+    // nomes dos países para os botões de filtro
+    TV.countries(function (err, list) {
+      if (!err) each(list, function (c) { countryNames[c.code] = c.name; });
+      done();
     });
     screen.initialFocus = function () { return grid.querySelector('.lcard'); };
     return screen;

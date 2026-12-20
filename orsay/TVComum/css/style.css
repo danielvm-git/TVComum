@@ -197,3 +197,14 @@ html.playing, html.playing body, html.playing #stage, html.playing .player { bac
 .radio .controls { position: absolute; left: 650px; top: 700px; text-align: left; margin: 0; }
 .radio .controls .btn { height: 76px; line-height: 76px; font-size: 26px; padding: 0 28px; }
 .radio-tips { position: absolute; left: 0; bottom: 50px; width: 1920px; }
+
+/* filtros combinados nas listas */
+.facet { position: relative; padding-left: 256px; }
+.facet-label { position: absolute; left: 96px; top: 0; height: 72px; line-height: 72px; font-size: 22px; color: #6d675e; }
+.facet .track { height: 72px; padding: 8px 0; }
+.facet .rail { padding-left: 0; white-space: nowrap; }
+.facet .btn { height: 56px; line-height: 56px; font-size: 22px; padding: 0 24px; margin-right: 14px; }
+.facet .btn small { font-size: 18px; color: #6d675e; margin-left: 10px; }
+.facet .btn.active { background: rgba(232,176,74,.22); color: #e8b04a; }
+.facet .btn.active.focused { background: #e8b04a; color: #14120f; }
+.facet .btn.focused small { color: #5d574d; }

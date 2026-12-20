@@ -4,6 +4,7 @@ TV ao vivo e rádios abertas, na TV Samsung, com o controle remoto. Projeto irm�
 
 - **TV**: canais das listas comunitárias do [iptv-org](https://github.com/iptv-org/iptv), por país, idioma e categoria.
 - **Rádio**: estações do [Radio Browser](https://www.radio-browser.info), por país, gênero e popularidade.
+- **Filtros combinados**: em qualquer lista completa, duas fileiras de botões filtram ao mesmo tempo por categoria e por país (ou por gênero e país, no rádio). Por exemplo, Categorias > Comédia e depois Brasil, ou Países > Brasil e depois Comédia. Cada botão mostra quantos canais sobram com aquela combinação.
 - **Listas sempre atuais**: o app baixa as listas por conta própria, guarda uma cópia na TV e a renova a cada 12 horas. Não é preciso atualizar o app quando os canais mudam.
 - **Closed caption**: o app lê o closed caption (CEA-608/708) e as legendas que vêm dentro da transmissão, com o [hls.js](https://github.com/video-dev/hls.js).
 - **Na própria TV**: favoritos, recentes e canais fora do ar ficam guardados no aparelho. Não há conta, servidor nem rastreamento.
@@ -59,6 +60,7 @@ python3 tests/make_assets.py         # vídeo, rádio, logos e HLS com legenda f
 CHROME=/usr/bin/google-chrome python3 tests/test_tvcomum.py
 CHROME=/usr/bin/google-chrome python3 tests/test_cc.py
 CHROME=/usr/bin/google-chrome python3 tests/test_orsay.py   # versão Orsay, em 1280x720
+CHROME=/usr/bin/google-chrome python3 tests/test_filters.py tizen   # filtros combinados (ou: orsay)
 ```
 
 ## Licença

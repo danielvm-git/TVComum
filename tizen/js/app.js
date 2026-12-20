@@ -9,7 +9,7 @@
 
   // ================================================================ configuração
 
-  const VERSION = '1.2';
+  const VERSION = '1.3';
   const IPTV = 'https://iptv-org.github.io/iptv/';
   const IPTV_API = 'https://iptv-org.github.io/api/';
   const RB_BOOT = 'https://all.api.radio-browser.info/json/servers';
@@ -354,7 +354,15 @@
     },
     reveal(target) {
       const rail = target.closest('.rail');
-      if (rail) {
+      if (rail && rail.dataset.fit) {
+        // fileira de filtros: só rola quando o botão sairia da área visível
+        const w = rail.parentNode.clientWidth, cur = +(rail.dataset.x || 0);
+        let x = cur;
+        if (target.offsetLeft + target.offsetWidth - x > w) x = target.offsetLeft + target.offsetWidth - w + 40;
+        if (target.offsetLeft < x) x = Math.max(0, target.offsetLeft - 40);
+        rail.dataset.x = String(x);
+        rail.style.transform = x ? 'translate3d(' + (-x) + 'px,0,0)' : '';
+      } else if (rail) {
         if (!rail.dataset.pad) rail.dataset.pad = String(parseFloat(getComputedStyle(rail).paddingLeft) || TRACK_PAD);
         const x = Math.max(0, target.offsetLeft - +rail.dataset.pad);
         rail.style.transform = x ? 'translate3d(' + (-x) + 'px,0,0)' : '';
@@ -489,7 +497,7 @@
   function subtitleOf(item) {
     if (item.kind === 'tv') {
       const q = item.streams && item.streams[0] && item.streams[0].q;
-      return [q, item.labels && item.labels.join(' · ')].filter(Boolean).join(' · ') || (item.group || '').replace(/;/g, ', ');
+      return [q, item.labels && item.labels.join(' · ')].filter(Boolean).join(' · ') || String(item.group || '').split(';').map((g) => g.trim()).filter((g) => g && g !== 'Undefined').map((g) => CAT_LABELS[g.toLowerCase()] || g).join(', ');
     }
     return [item.tags && item.tags.slice(0, 3).join(', '), item.codec && item.bitrate ? item.codec + ' ' + item.bitrate + 'k' : ''].filter(Boolean).join(' · ');
   }
@@ -695,20 +703,43 @@
 
   // ================================================================ lista em grade (país, categoria, gênero, "ver todos")
 
+  // ---- filtros combinados nas listas (ex.: Brasil + Comédia)
+  const CAT_LABELS = {};
+  CATEGORIES.forEach((c) => { CAT_LABELS[c[0]] = c[1]; });
+  const countryNames = {};
+  const countryLabelFor = (code) => PT_COUNTRIES[code] || countryNames[code] || code.toUpperCase();
+  // o país do canal vem do tvg-id do iptv-org, ex.: "TVCultura.br@SD"
+  function tvCountry(item) { const m = /\.([a-z]{2})(?:@|$)/i.exec(item.id || ''); return m ? m[1].toLowerCase() : ''; }
+  function facetsFor(kind) {
+    if (kind === 'tv') return [
+      { key: 'cat', label: 'Categoria', all: 'Todas',
+        values: (x) => String(x.group || '').toLowerCase().split(';').map((g) => g.trim()).filter((g) => g && g !== 'undefined'),
+        name: (v) => CAT_LABELS[v] || v.charAt(0).toUpperCase() + v.slice(1) },
+      { key: 'cc', label: 'País', all: 'Todos', values: (x) => { const c = tvCountry(x); return c ? [c] : []; }, name: countryLabelFor },
+    ];
+    return [
+      { key: 'genre', label: 'Gênero', all: 'Todos',
+        values: (x) => { const t = (x.tags || []).map((v) => v.toLowerCase()); return RADIO_GENRES.filter((g) => t.indexOf(g[0]) >= 0).map((g) => g[0]); },
+        name: (v) => (RADIO_GENRES.find((g) => g[0] === v) || [v, v])[1] },
+      { key: 'cc', label: 'País', all: 'Todos', values: (x) => (x.cc ? [x.cc] : []), name: countryLabelFor },
+    ];
+  }
+
   function ListScreen(kind, title, load) {
     const root = el('div', 'screen list');
     const sc = el('div', 'scroller');
     sc.dataset.mode = 'visible';
     root.appendChild(sc);
-    const head = el('div', 'row');
     sc.appendChild(el('h1', 'list-title', title));
     const sub = el('div', 'list-sub', 'Carregando…');
     sc.appendChild(sub);
-    sc.appendChild(head);
+    const facetBox = el('div', 'facets');
+    sc.appendChild(facetBox);
     const grid = el('div', 'grid');
     sc.appendChild(grid);
     const screen = { el: root };
-    let all = [], shown = 0;
+    const facets = facetsFor(kind), sel = {};
+    let base = [], all = [], shown = 0, hiddenN = 0;
 
     function appendMore() {
       const failMap = Fail.all();
@@ -722,16 +753,71 @@
         row.appendChild(c);
       });
     }
-    load((err, items) => {
-      if (screen.destroyed) return;
-      if (err) { sub.textContent = 'Não foi possível carregar esta lista. Confira a conexão e tente de novo.'; return; }
-      const raw = items || [];
-      all = visibleItems(raw);
-      const hidden = raw.length - all.length;
-      sub.textContent = all.length + (kind === 'tv' ? (all.length === 1 ? ' canal' : ' canais') : (all.length === 1 ? ' rádio' : ' rádios'))
-        + (hidden ? ' · ' + hidden + ' fora do ar escondidos (veja Ajustes)' : '');
+    const matches = (it, skip) => facets.every((f) => f.key === skip || !sel[f.key] || f.values(it).indexOf(sel[f.key]) >= 0);
+    function renderSub() {
+      const n = all.length, picked = facets.filter((f) => sel[f.key]).map((f) => f.name(sel[f.key]));
+      sub.textContent = n + (kind === 'tv' ? (n === 1 ? ' canal' : ' canais') : (n === 1 ? ' rádio' : ' rádios'))
+        + (picked.length ? ' · ' + picked.join(' + ') : '')
+        + (hiddenN ? ' · ' + hiddenN + ' fora do ar escondidos (veja Ajustes)' : '');
+    }
+    // uma fileira de botões por filtro; as contagens já levam em conta o outro filtro escolhido
+    function renderFacets(focusKey) {
+      facetBox.innerHTML = '';
+      facets.forEach((f) => {
+        const distinct = new Set();
+        base.forEach((it) => f.values(it).forEach((v) => distinct.add(v)));
+        if (distinct.size < 2) return;
+        const counts = {};
+        base.forEach((it) => { if (matches(it, f.key)) f.values(it).forEach((v) => { counts[v] = (counts[v] || 0) + 1; }); });
+        let vals = Object.keys(counts).sort((x, y) => counts[y] - counts[x] || f.name(x).localeCompare(f.name(y)));
+        if (sel[f.key] && vals.indexOf(sel[f.key]) < 0) vals.unshift(sel[f.key]);
+        vals = vals.slice(0, 50);
+        const row = el('div', 'row carousel facet'), track = el('div', 'track'), rail = el('div', 'rail');
+        row.appendChild(el('span', 'facet-label', f.label));
+        const allBtn = button(f.all, () => pick(f.key, ''), null, 'f:' + f.key + ':');
+        if (!sel[f.key]) allBtn.classList.add('active');
+        rail.appendChild(allBtn);
+        vals.forEach((v) => {
+          const b = button(f.name(v), () => pick(f.key, sel[f.key] === v ? '' : v), null, 'f:' + f.key + ':' + v, String(counts[v] || 0));
+          if (sel[f.key] === v) b.classList.add('active');
+          rail.appendChild(b);
+        });
+        rail.dataset.fit = '1';
+        track.appendChild(rail);
+        row.appendChild(track);
+        facetBox.appendChild(row);
+      });
+      if (focusKey) {
+        const t = facetBox.querySelector('[data-key="' + focusKey.replace(/"/g, '\\"') + '"]');
+        if (t) Focus.set(t);
+      }
+    }
+    function pick(key, v) {
+      sel[key] = v;
+      all = base.filter((it) => matches(it));
+      grid.innerHTML = '';
+      shown = 0;
+      renderSub();
+      appendMore();
+      renderFacets('f:' + key + ':' + v);
+    }
+    let pending = 2, loadErr = null, raw = [];
+    function done() {
+      if (--pending || screen.destroyed) return;
+      if (loadErr) { sub.textContent = 'Não foi possível carregar esta lista. Confira a conexão e tente de novo.'; return; }
+      base = visibleItems(raw);
+      hiddenN = raw.length - base.length;
+      all = base.slice();
+      renderSub();
+      renderFacets();
       appendMore();
       if (App.top() === screen && (!Focus.cur || !root.contains(Focus.cur))) Focus.set(grid.querySelector('.lcard'));
+    }
+    load((err, items) => { loadErr = err; raw = items || []; done(); });
+    // nomes dos países em português para os botões de filtro
+    TV.countries((err, list) => {
+      if (!err) list.forEach((c) => { countryNames[c.code] = c.name; });
+      done();
     });
     screen.initialFocus = () => grid.querySelector('.lcard');
     return screen;

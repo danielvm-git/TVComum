@@ -82,3 +82,15 @@
 .radio-now .controls .btn { height: 76px; font-size: 26px; padding: 0 26px; }
 .radio-now .controls .btn.pp { min-width: 220px; }
 .player.osd-on .subtitle { bottom: 260px; }
+
+/* filtros combinados nas listas */
+.facets { padding-top: 4px; }
+.facet { display: flex; align-items: center; padding-left: var(--pad); }
+.facet .track { flex: 1; min-width: 0; padding: 8px 0; }
+.facet .rail { align-items: center; gap: 14px; padding-left: 0; }
+.facet-label { flex: none; width: 160px; font-size: 22px; color: var(--dim); }
+.facet .btn { flex: none; height: 56px; font-size: 22px; padding: 0 24px; gap: 10px; }
+.facet .btn small { font-size: 18px; color: var(--dim); }
+.facet .btn.active { background: rgba(232,176,74,.22); color: var(--accent); }
+.facet .btn.active.focused { background: var(--accent); color: #14120f; }
+.facet .btn.focused small, .facet .btn.active.focused small { color: #5d574d; }
