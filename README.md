@@ -37,7 +37,7 @@ Muitos endereços das listas públicas caem ou são bloqueados por região. Se t
 ## Instalar
 
 1. Na TV, ative o Modo Desenvolvedor: em *Aplicativos*, digite `1 2 3 4 5` no controle, ligue o *Developer Mode*, informe o IP do computador e reinicie a TV.
-2. Rode `sh empacotar.sh` para gerar `dist/TVComum.wgt`.
+2. Rode `sh empacotar.sh` para gerar `dist/TVComum-<versão>.wgt`.
 3. Instale o arquivo com o [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung), na opção de `.wgt` próprio.
 
 ## TVs antigas (Orsay, 2012-2014)
