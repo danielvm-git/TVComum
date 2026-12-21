@@ -76,6 +76,17 @@ CHROME=/usr/bin/google-chrome sh tests/rodar-todos.sh   # roda tudo; sai com err
 
 Cada verificação imprime `ok` ou `FALHOU`. Os arquivos de exemplo (vídeo, rádio, logos, HLS com legenda) são gerados por `tests/make_assets.py`, que precisa de ffmpeg.
 
+## Riscos conhecidos
+
+O TVComum é um app de uso pessoal, e a ponte da versão Orsay foi feita para rodar no computador de casa, ligada só enquanto a TV antiga está em uso. Nesse cenário, alguns riscos apontados numa revisão de código ([issue #1](https://github.com/rafaaevangelista/TVComum/issues/1)) ficaram de fora de propósito. Se você for usar a ponte em outro tipo de rede, leve isto em conta:
+
+- **Qualquer aparelho da mesma rede pode usar a ponte.** Ela não confere o IP de quem pede. Na rede de casa isso não é problema, mas numa rede de visitantes, de escritório ou de condomínio, outra pessoa conectada poderia usá-la para acessar a internet a partir do seu computador. Use a ponte só na rede de casa e desligue-a (Ctrl+C) quando não estiver usando.
+- **Endereços NAT64 (`64:ff9b::/96`) não são examinados por dentro.** Numa rede com NAT64, um site poderia usar um desses endereços para apontar para um aparelho IPv4 da rede local. A maioria das redes domésticas não usa NAT64.
+- **Variáveis de ambiente de teste.** `PONTE_TEST_PUBLIC` desliga o filtro de rede local para alguns IPs, e `ACERVO_UPSTREAM` troca o endereço do archive.org. Elas existem para os testes automáticos e não devem ser usadas ao rodar a ponte de verdade. Só quem já controla o seu computador conseguiria defini-las.
+- **CORS na TV antiga ainda não foi testado num aparelho de verdade.** A ponte não envia `Access-Control-Allow-Origin`. Se o navegador da TV exigir esse cabeçalho para apps abertos do pendrive, as listas não carregam pela ponte, e o diagnóstico (botão vermelho) mostra falhas de rede com status 0. Nesse caso, avise num issue.
+
+Esses pontos podem ser corrigidos sem senha nem cadastro, se o app passar a ser usado por mais gente.
+
 ## Licença
 
 [GNU AGPL-3.0](LICENSE). O hls.js, incluído em `tizen/js/vendor/`, é distribuído sob a licença Apache-2.0 (veja `hls.LICENSE`). Os canais e as rádios pertencem às suas emissoras. O TVComum só lê as listas públicas do iptv-org e do Radio Browser e não hospeda nenhuma transmissão.
