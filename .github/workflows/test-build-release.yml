@@ -43,6 +43,10 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
       - run: pip install -r requirements.txt
+      - name: ffmpeg (tests/make_assets.py gera vídeo, rádio e HLS falsos)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
       - name: Suíte existente (tizen, orsay, ponte, cc, filtros, robustez)
         run: |
           CHROME=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium) sh tests/rodar-todos.sh
