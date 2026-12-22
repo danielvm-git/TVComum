@@ -1,3 +1,4 @@
+//! story: e01s02
 //! Seam de rede do desktop: a **Ponte** em loopback (ADR-0001).
 //!
 //! Mesmo contrato de `orsay/ponte.py`:

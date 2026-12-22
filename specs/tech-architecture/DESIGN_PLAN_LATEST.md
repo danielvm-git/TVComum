@@ -36,3 +36,12 @@ Fatia S1 detalhada em `specs/epics/e01-casca-desktop/`.
 ## Fora de escopo nesta fatia
 
 Extração de núcleo compartilhado entre alvos (ADR futuro), reescrita HLS (S4), player (S2), empacotamento e CI (S5).
+
+## Risco aberto para S5 — Local Network Access (Chromium/WebView2)
+
+O smoke (`tests/test_desktop.py`) roda no Chrome, cuja origem `http://tauri.localhost` é tratada
+como espaço "local": pedidos para `127.0.0.1` são bloqueados por Local Network Access a menos que
+se desligue a checagem (`--disable-features=LocalNetworkAccessChecks`). O WKWebView do macOS não
+aplica essa regra (o app funciona). No **WebView2 (Windows)** a mesma engine do Chrome está
+presente: verificar na S5 e, se bloquear, usar `app.windows[].additionalBrowserArgs` na janela.
+Ver `specs/security/epics/e01/THREAT_MODEL.md` T-15.

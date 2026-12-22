@@ -2,11 +2,11 @@
 # BCPs recontados pelo motor BCP 13 dimensões (ciandt-oss/bcp-agent);
 # memória de cálculo em specs/verifications/BCP-e01-2026-12-22.md.
 development_status:
-  e01: in_progress
+  e01: done
   e01s01: done
   e01s02: done
-  e01s03: todo
-  e01s04: todo
+  e01s03: done
+  e01s04: done
 stories:
   - id: e01s01
     title: 'Casca Tauri v2 do desktop'
@@ -20,11 +20,11 @@ stories:
     bcps: 36
   - id: e01s03
     title: 'Cópia desktop do front-end Orsay + overlay'
-    status: todo
+    status: done
     risk: P1
     bcps: 16
   - id: e01s04
     title: 'Smoke Playwright do desktop + docs'
-    status: todo
+    status: done
     risk: P1
     bcps: 21

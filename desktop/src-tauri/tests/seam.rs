@@ -1,3 +1,4 @@
+//! story: e01s02
 //! Testes de integração do seam (`/p` e `/`).
 //! Sobe um stub "internet" em loopback (127.0.0.2 quando dá, senão 127.0.0.1 liberado por
 //! TVCOMUM_PONTE_TEST_PUBLIC) e fala HTTP de verdade com a ponte.

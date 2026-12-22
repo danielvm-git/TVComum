@@ -33,6 +33,7 @@ assinatura (S5), rotas do AcervoTV.
 | T-11 | **Cadeia de suprimentos do front-end** | `hls.min.js` de origem duvidosa; script remoto no `index.html` | **Baixo** | vendorizado de `tizen/js/vendor/` com `hls.LICENSE`; `index.html` sem script remoto; guarda de igualdade byte a byte — e01s03 |
 | T-12 | **Front-end copiado divergir e reintroduzir tag Samsung** | `desktop/app/js/app.js` editado à mão; `$MANAGER_WIDGET` de volta | **Baixo** | `tests/test_desktop_copy.py` (igualdade byte a byte, proibição de tags Samsung) — e01s03 |
 | T-13 | **Capability do Tauri larga** | WebView com permissão de fs/shell/http | **Médio** | `capabilities/default.json` só com `core:default` — e01s01 tarefa 2 |
+| T-15 | **Local Network Access do Chromium/WebView2** | origem "local" (`http://tauri.localhost`) pedindo `http://127.0.0.1:<porta>` é bloqueada pelo Chrome 130+ ("Permission was denied for this request to access the `loopback` address space") | **Médio** | WKWebView (macOS) não aplica a regra; o smoke desliga a checagem (`--disable-features=LocalNetworkAccessChecks`). No WebView2 (Windows) isso precisa ser verificado na S5 e, se bloquear, resolvido com `additionalBrowserArgs` na janela (ou servindo o app pelo loopback, o que a ADR-0001 rejeitou por causa do localStorage) — e01s04 |
 | T-14 | **Build não assinado** | binário v1 sem assinatura/notarização | **Baixo (aceito)** | decisão registrada em `SCOPE_LATEST.yaml` out_of_scope; documentado no `README.md` — e01s04 |
 
 ## Risco do épico: **Médio** (T-01..T-04 são Alto, porém todos mitigados por desenho já na

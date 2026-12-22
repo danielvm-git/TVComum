@@ -1,3 +1,4 @@
+//! story: e01s01
 //! TVComum desktop — casca Tauri v2 + ponte loopback (fatia S1).
 pub mod seam;
 
