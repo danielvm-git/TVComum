@@ -1,0 +1,54 @@
+story_id: e01s02
+verified_at: "2026-12-22T12:15:22Z"
+verifier: verify-work
+phases:
+  smoke:
+    passed: true
+    command: cargo run -q --bin tvcomum-ponte -- --imprimir (imprime http://127.0.0.1:<porta>)
+  build:
+    passed: true
+    command: cargo test --manifest-path desktop/src-tauri/Cargo.toml
+  typecheck:
+    passed: true
+    command: cargo check --manifest-path desktop/src-tauri/Cargo.toml
+  lint:
+    passed: true
+    command: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
+  tests:
+    passed: true
+    coverage: 27 testes Rust (7 unitários + 20 de integração em tests/seam.rs)
+  manual:
+    steps:
+      - step: "GET /"
+        expected: "200 \"Ponte do desktop no ar.\""
+        actual: "ok"
+        passed: true
+      - step: "GET /p?u=http://192.168.0.1/"
+        expected: "403 \"a ponte só busca endereços da internet\""
+        actual: "ok (publico_lan_recusado)"
+        passed: true
+      - step: "GET /p?u=<stub>/ok com Origin tauri://localhost"
+        expected: "200 com Access-Control-Allow-Origin ecoado e Vary: Origin"
+        actual: "ok (cors_origem_do_app_ecoada)"
+        passed: true
+      - step: "GET /p com Origin https://atacante.example"
+        expected: "403 \"pedido recusado\" sem ACAO"
+        actual: "ok (cors_origem_estranha_recusada)"
+        passed: true
+      - step: "25 pedidos simultâneos"
+        expected: "25º recebe 503 corpo vazio"
+        actual: "ok (limite_conexoes)"
+        passed: true
+      - step: "grep Access-Control-Allow-Origin curinga em desktop/src-tauri/src"
+        expected: "nenhum"
+        actual: "nenhum"
+        passed: true
+  gaps:
+    closed: true
+    count: 0
+  terminal_verdict:
+    command: "cargo test --manifest-path desktop/src-tauri/Cargo.toml"
+    exit_code: 0
+    captured_at: "2026-12-22T12:22:47Z"
+    note: "single run — output captured from one invocation"
+    output_tail: "   Doc-tests tvcomum_desktop_lib"

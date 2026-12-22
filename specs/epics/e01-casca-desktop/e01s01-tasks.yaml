@@ -32,7 +32,7 @@ tasks:
       categories: ["desktop", "assets"]
   - id: 4
     description: 'Criar a janela principal em Rust (WebviewWindowBuilder, 1280x720, título TVComum, WebviewUrl::App("index.html"), initialization_script vazio nesta história)'
-    verify: 'grep -q "WebviewWindowBuilder" desktop/src-tauri/src/main.rs && cargo check --manifest-path desktop/src-tauri/Cargo.toml'
+    verify: 'grep -q "WebviewWindowBuilder" desktop/src-tauri/src/lib.rs && cargo check --manifest-path desktop/src-tauri/Cargo.toml'
     risk: P1
     status: passing
     allure:

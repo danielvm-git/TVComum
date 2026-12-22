@@ -1,0 +1,58 @@
+story_id: e01s04
+verified_at: "2026-12-22T12:15:22Z"
+verifier: verify-work
+phases:
+  smoke:
+    passed: true
+    command: python3 tests/test_desktop.py
+  build:
+    passed: true
+    command: cargo build --bin tvcomum-ponte (feito pelo próprio teste se faltar)
+  typecheck:
+    passed: true
+    command: python3 -m compileall -q tests
+  lint:
+    passed: true
+    command: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
+  tests:
+    passed: true
+    coverage: 10 verificações do smoke + suíte existente rodar-todos.sh 0 falhas
+  manual:
+    steps:
+      - step: "Home abre com a ponte Rust"
+        expected: "fileiras Em português, Notícias, Notícias EUA"
+        actual: "presentes"
+        passed: true
+      - step: "logotipos"
+        expected: "carregados pela ponte"
+        actual: "ok (4 marcas de logo carregadas)"
+        passed: true
+      - step: "setas + Enter"
+        expected: "foco em canal; Categorias abre tela de lista; Escape volta"
+        actual: "ok"
+        passed: true
+      - step: "tecla `"
+        expected: "painel #diag mostra o endereço da ponte"
+        actual: "ok"
+        passed: true
+      - step: "tecla F"
+        expected: "requestFullscreen chamado e setas continuam"
+        actual: "ok"
+        passed: true
+      - step: "pedidos a host externo"
+        expected: "nenhum"
+        actual: "nenhum"
+        passed: true
+      - step: "sh tests/rodar-todos.sh"
+        expected: "testes com falha: 0"
+        actual: "testes com falha: 0"
+        passed: true
+  gaps:
+    closed: true
+    count: 0
+  terminal_verdict:
+    command: "export PATH=\"$PWD/.venv/bin:/opt/homebrew/bin:$PATH\" CHROME=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\"; cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings && cargo test --manifest-path desktop/src-tauri/Cargo.toml && python3 tests/test_desktop_copy.py && python3 tests/test_desktop.py && sh tests/rodar-todos.sh"
+    exit_code: 0
+    captured_at: "2026-12-22T12:15:22Z"
+    note: "single run — output captured from one invocation"
+    output_tail: "OK"

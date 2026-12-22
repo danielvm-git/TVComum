@@ -56,7 +56,7 @@ tasks:
       categories: ["desktop", "seam", "harness"]
   - id: 7
     description: 'Ligar o seam ao app: main.rs sobe o seam antes da janela e injeta window.__TVCOMUM_PONTE__ no initialization_script'
-    verify: 'grep -q "__TVCOMUM_PONTE__" desktop/src-tauri/src/main.rs && cargo check --manifest-path desktop/src-tauri/Cargo.toml'
+    verify: 'grep -q "__TVCOMUM_PONTE__" desktop/src-tauri/src/lib.rs && cargo check --manifest-path desktop/src-tauri/Cargo.toml'
     risk: P1
     status: passing
     allure:
@@ -72,7 +72,7 @@ tasks:
       categories: ["Security Review", "desktop", "lint"]
   - id: 9
     description: 'Observabilidade (wire-observability): log do seam em JSON de uma linha (level, timestamp, message, evento, status) sem URL completa nem segredo, e seção Observability no AGENTS.md com os comandos de saúde (GET /, tail do log, diagnóstico pela tecla `)'
-    verify: 'grep -q "\"level\"" desktop/src-tauri/src/seam/*.rs && grep -q "## Observability" AGENTS.md'
+    verify: 'grep -q "linha_json" desktop/src-tauri/src/seam/mod.rs && cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib && grep -q "## Observability" AGENTS.md'
     risk: P2
     status: passing
     allure:
