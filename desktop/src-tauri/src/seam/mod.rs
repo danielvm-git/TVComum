@@ -62,7 +62,11 @@ pub fn host_local(valor: &str) -> bool {
 }
 
 /// IPs tratados como internet pública nos testes (`TVCOMUM_PONTE_TEST_PUBLIC`).
+/// Gancho só de build de depuração: em release a variável é ignorada (SEC-001).
 fn testes_publicos() -> Vec<IpAddr> {
+    if !cfg!(debug_assertions) {
+        return Vec::new();
+    }
     std::env::var("TVCOMUM_PONTE_TEST_PUBLIC")
         .unwrap_or_default()
         .split(',')
@@ -116,22 +120,29 @@ fn ipv6_publico(ip: Ipv6Addr) -> bool {
     !(unica_local || link_local || documentacao)
 }
 
-/// Linha de log em JSON (stderr). Nunca loga a URL inteira nem segredo.
-pub fn log_json(nivel: &str, evento: &str, url: &str, status: Option<u16>, motivo: &str) {
+/// Linha de log em JSON (uma linha) — `level`, `timestamp`, `message`, `evento`, `url`, `status`, `motivo`.
+/// A URL é truncada em 120 caracteres: nunca loga endereço inteiro nem segredo.
+pub fn linha_json(nivel: &str, evento: &str, url: &str, status: Option<u16>, motivo: &str) -> String {
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
     let curta: String = url.chars().take(120).collect();
-    eprintln!(
-        "{{\"level\":\"{}\",\"timestamp\":{},\"evento\":\"{}\",\"url\":\"{}\",\"status\":{},\"motivo\":\"{}\"}}",
+    format!(
+        "{{\"level\":\"{}\",\"timestamp\":{},\"message\":\"{}\",\"evento\":\"{}\",\"url\":\"{}\",\"status\":{},\"motivo\":\"{}\"}}",
         escapar(nivel),
         ms,
+        escapar(evento),
         escapar(evento),
         escapar(&curta),
         status.map(|s| s.to_string()).unwrap_or_else(|| "null".into()),
         escapar(motivo),
-    );
+    )
+}
+
+/// Escreve a linha JSON no stderr.
+pub fn log_json(nivel: &str, evento: &str, url: &str, status: Option<u16>, motivo: &str) {
+    eprintln!("{}", linha_json(nivel, evento, url, status, motivo));
 }
 
 fn escapar(s: &str) -> String {
@@ -145,22 +156,69 @@ pub fn iniciar() -> std::io::Result<EnderecoPonte> {
     let porta = ouvinte.local_addr()?.port();
     std::thread::Builder::new()
         .name("tvcomum-ponte".into())
-        .spawn(move || {
-            let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
-                Ok(rt) => rt,
-                Err(e) => {
-                    log_json("error", "runtime", "", None, &e.to_string());
-                    return;
-                }
-            };
-            rt.block_on(async move {
-                match tokio::net::TcpListener::from_std(ouvinte) {
-                    Ok(l) => {
-                        let _ = axum::serve(l, servidor::aplicacao()).await;
-                    }
-                    Err(e) => log_json("error", "listener", "", None, &e.to_string()),
-                }
-            });
-        })?;
+        .spawn(move || servir(ouvinte))?;
     Ok(EnderecoPonte { porta, base: format!("http://127.0.0.1:{porta}") })
+}
+
+/// Roda o servidor até o processo terminar (thread própria, runtime próprio).
+fn servir(ouvinte: std::net::TcpListener) {
+    let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+        Ok(rt) => rt,
+        Err(e) => return log_json("error", "runtime", "", None, &e.to_string()),
+    };
+    rt.block_on(async move {
+        match tokio::net::TcpListener::from_std(ouvinte) {
+            Ok(l) => {
+                let _ = axum::serve(l, servidor::aplicacao()).await;
+            }
+            Err(e) => log_json("error", "listener", "", None, &e.to_string()),
+        }
+    });
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    // scenario: SC-e01s02-P1-08
+    #[test]
+    fn linha_json_tem_os_campos_obrigatorios() {
+        let l = linha_json("warn", "recusado", "http://exemplo.test/1", Some(403), "endereco");
+        for campo in [
+            "\"level\":\"warn\"",
+            "\"timestamp\":",
+            "\"message\":\"recusado\"",
+            "\"evento\":\"recusado\"",
+            "\"status\":403",
+            "\"motivo\":\"endereco\"",
+        ] {
+            assert!(l.contains(campo), "faltou {campo} em {l}");
+        }
+        assert!(linha_json("warn", "x", "", None, "").contains("\"status\":null"));
+        assert!(linha_json("warn", "x", "http://a/\"b\"", None, "").contains("\\\"b\\\""));
+        let longa = "a".repeat(200);
+        let truncada = linha_json("warn", "x", &longa, None, "");
+        let url_campo = truncada.split("\"url\":\"").nth(1).and_then(|r| r.split('"').next()).unwrap_or("");
+        assert_eq!(url_campo.len(), 120, "{truncada}");
+    }
+
+    #[test]
+    fn ip_publico_recusa_faixas_locais() {
+        for ip in ["192.168.0.1", "10.0.0.1", "127.0.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0"] {
+            assert!(!ip_publico(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in ["::1", "fc00::1", "fe80::1", "2001:db8::1"] {
+            assert!(!ip_publico(ip.parse().unwrap()), "{ip}");
+        }
+        assert!(ip_publico("8.8.8.8".parse().unwrap()));
+    }
+
+    #[test]
+    fn host_local_aceita_so_loopback() {
+        assert!(host_local("127.0.0.1:51234"));
+        assert!(host_local("localhost:51234"));
+        assert!(host_local("[::1]:51234"));
+        assert!(!host_local("atacante.example"));
+        assert!(!host_local("127.0.0.1.atacante.example:51234"));
+    }
 }

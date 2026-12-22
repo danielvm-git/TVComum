@@ -27,6 +27,7 @@ mod testes {
         assert!(permitir(None).unwrap().is_empty());
     }
 
+    // scenario: SC-e01s02-P0-05
     #[test]
     fn origens_do_app_sao_ecoadas() {
         for origem in ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"] {
@@ -36,6 +37,7 @@ mod testes {
         }
     }
 
+    // scenario: SC-e01s02-P0-05
     #[test]
     fn origem_estranha_e_recusada_e_nunca_vira_curinga() {
         for origem in ["https://atacante.example", "http://localhost:3000", "*"] {

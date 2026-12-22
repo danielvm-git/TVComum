@@ -30,72 +30,116 @@ pub struct Resposta {
     pub sem_tamanho: bool,
 }
 
+/// O que fazer depois de um salto: parar com a resposta ou seguir o redirecionamento.
+enum Seguinte {
+    Parar,
+    Ir(Url, Pedido),
+}
+
+/// Verbo e faixa de bytes que acompanham um salto.
+struct Pedido {
+    verbo: String,
+    range: Option<String>,
+}
+
 /// Busca `busca.url` com os cabeçalhos pedidos, sem redirecionamento automático.
 pub async fn buscar(busca: Busca, verbo: &str, range: Option<String>) -> Result<Resposta, Falha> {
     if !cabecalho_seguro(busca.ua.as_deref()) || !cabecalho_seguro(busca.referencia.as_deref()) {
         return Err(Falha::Recusado);
     }
     let mut url = Url::parse(&mapear_teste(&busca.url)).map_err(|_| Falha::Recusado)?;
-    let mut verbo = verbo.to_string();
-    let mut range = range;
-
+    let mut pedido = Pedido { verbo: verbo.to_string(), range };
     for salto in 0..=MAX_SALTOS {
-        let (host, endereco) = alvo_publico(&url).await?;
-        let cliente = reqwest::Client::builder()
-            .redirect(Policy::none())
-            .resolve(&host, endereco)
-            .timeout(Duration::from_secs(TIMEOUT_UPSTREAM))
-            .build()
-            .map_err(|_| Falha::Rede)?;
-        let metodo = reqwest::Method::from_bytes(verbo.as_bytes()).map_err(|_| Falha::Rede)?;
-        let mut pedido = cliente.request(metodo, url.clone()).header(
-            reqwest::header::USER_AGENT,
-            busca.ua.clone().unwrap_or_else(|| UA_PADRAO.to_string()),
-        );
-        if let Some(r) = &busca.referencia {
-            pedido = pedido.header(reqwest::header::REFERER, r);
-        }
-        if let Some(r) = &range {
-            pedido = pedido.header(reqwest::header::RANGE, r);
-        }
-        let resposta = pedido.send().await.map_err(|_| Falha::Rede)?;
-        let status = resposta.status().as_u16();
-
-        if matches!(status, 301 | 302 | 303 | 307 | 308) {
-            let destino = resposta
-                .headers()
-                .get(reqwest::header::LOCATION)
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_string);
-            if let Some(loc) = destino {
-                if salto == MAX_SALTOS {
-                    return Err(Falha::Recusado);
-                }
-                url = url.join(&loc).map_err(|_| Falha::Recusado)?;
-                if status == 303 {
-                    verbo = "GET".to_string();
-                    range = None;
-                }
-                continue;
+        let resposta = um_salto(&url, &busca, &pedido).await?;
+        match seguinte(&resposta, &url, salto, &pedido)? {
+            Seguinte::Parar => return Ok(montar_resposta(resposta)),
+            Seguinte::Ir(novo_url, novo_pedido) => {
+                url = novo_url;
+                pedido = novo_pedido;
             }
         }
-
-        let cabecalhos = resposta
-            .headers()
-            .iter()
-            .filter_map(|(nome, valor)| {
-                let n = nome.as_str().to_ascii_lowercase();
-                if CABECALHOS_REPASSADOS.contains(&n.as_str()) {
-                    valor.to_str().ok().map(|v| (n, v.to_string()))
-                } else {
-                    None
-                }
-            })
-            .collect();
-        let sem_tamanho = !resposta.headers().contains_key(reqwest::header::CONTENT_LENGTH);
-        return Ok(Resposta { status, cabecalhos, corpo: resposta, sem_tamanho });
     }
     Err(Falha::Recusado)
+}
+
+/// Um salto: resolve e fixa o IP do host, aplica os cabeçalhos e envia.
+async fn um_salto(url: &Url, busca: &Busca, pedido: &Pedido) -> Result<reqwest::Response, Falha> {
+    let (host, endereco) = alvo_publico(url).await?;
+    let metodo = reqwest::Method::from_bytes(pedido.verbo.as_bytes()).map_err(|_| Falha::Rede)?;
+    let mut req = cliente_fixado(&host, endereco)?.request(metodo, url.clone()).header(
+        reqwest::header::USER_AGENT,
+        busca.ua.clone().unwrap_or_else(|| UA_PADRAO.to_string()),
+    );
+    if let Some(referencia) = &busca.referencia {
+        req = req.header(reqwest::header::REFERER, referencia);
+    }
+    if let Some(range) = &pedido.range {
+        req = req.header(reqwest::header::RANGE, range);
+    }
+    req.send().await.map_err(|_| Falha::Rede)
+}
+
+/// Cliente que só conecta no IP já conferido, mantendo o nome para SNI e certificado.
+fn cliente_fixado(host: &str, endereco: SocketAddr) -> Result<reqwest::Client, Falha> {
+    reqwest::Client::builder()
+        .redirect(Policy::none())
+        .resolve(host, endereco)
+        .timeout(Duration::from_secs(TIMEOUT_UPSTREAM))
+        .build()
+        .map_err(|_| Falha::Rede)
+}
+
+/// Lê um redirecionamento: revalida no próximo salto, respeita o teto e trata o 303.
+fn seguinte(
+    resposta: &reqwest::Response,
+    url: &Url,
+    salto: usize,
+    pedido: &Pedido,
+) -> Result<Seguinte, Falha> {
+    let status = resposta.status().as_u16();
+    let Some(loc) = destino(resposta, status) else {
+        return Ok(Seguinte::Parar);
+    };
+    if salto == MAX_SALTOS {
+        return Err(Falha::Recusado);
+    }
+    let proximo = url.join(loc).map_err(|_| Falha::Recusado)?;
+    Ok(Seguinte::Ir(proximo, pedido_do_salto(status, pedido)))
+}
+
+/// Cabeçalho `Location` quando a resposta é um redirecionamento que a ponte segue.
+fn destino(resposta: &reqwest::Response, status: u16) -> Option<&str> {
+    if !matches!(status, 301 | 302 | 303 | 307 | 308) {
+        return None;
+    }
+    resposta.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok())
+}
+
+/// 303 vira GET e descarta o `Range`; os demais saltos repetem verbo e faixa.
+fn pedido_do_salto(status: u16, pedido: &Pedido) -> Pedido {
+    if status == 303 {
+        return Pedido { verbo: "GET".to_string(), range: None };
+    }
+    Pedido { verbo: pedido.verbo.clone(), range: pedido.range.clone() }
+}
+
+/// Monta a resposta da ponte com os cabeçalhos repassados.
+fn montar_resposta(resposta: reqwest::Response) -> Resposta {
+    let status = resposta.status().as_u16();
+    let cabecalhos = resposta
+        .headers()
+        .iter()
+        .filter_map(|(nome, valor)| {
+            let n = nome.as_str().to_ascii_lowercase();
+            if CABECALHOS_REPASSADOS.contains(&n.as_str()) {
+                valor.to_str().ok().map(|v| (n, v.to_string()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let sem_tamanho = !resposta.headers().contains_key(reqwest::header::CONTENT_LENGTH);
+    Resposta { status, cabecalhos, corpo: resposta, sem_tamanho }
 }
 
 /// Resolve o host e devolve o IP público que será fixado para este salto.
@@ -106,24 +150,27 @@ async fn alvo_publico(url: &Url) -> Result<(String, SocketAddr), Falha> {
     let host = url.host_str().ok_or(Falha::Recusado)?.to_string();
     let porta = url.port_or_known_default().ok_or(Falha::Recusado)?;
     if let Ok(ip) = host.parse::<IpAddr>() {
-        if !ip_publico(ip) {
-            return Err(Falha::Recusado);
-        }
-        return Ok((host, SocketAddr::new(ip, porta)));
+        return ip_publico(ip)
+            .then(|| (host.clone(), SocketAddr::new(ip, porta)))
+            .ok_or(Falha::Recusado);
     }
     let enderecos: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), porta))
         .await
         .map_err(|_| Falha::Rede)?
         .collect();
+    conferir_enderecos(&enderecos)?;
+    Ok((host, enderecos[0]))
+}
+
+/// Todo endereço resolvido precisa ser público (bloqueia DNS rebinding com resposta mista).
+fn conferir_enderecos(enderecos: &[SocketAddr]) -> Result<(), Falha> {
     if enderecos.is_empty() {
         return Err(Falha::Rede);
     }
-    for e in &enderecos {
-        if !ip_publico(e.ip()) {
-            return Err(Falha::Recusado);
-        }
+    if enderecos.iter().any(|e| !ip_publico(e.ip())) {
+        return Err(Falha::Recusado);
     }
-    Ok((host, enderecos[0]))
+    Ok(())
 }
 
 /// `ua`/`ref` com CR, LF ou NUL quebrariam a requisição upstream (T-07).
@@ -134,8 +181,12 @@ fn cabecalho_seguro(valor: Option<&str>) -> bool {
     }
 }
 
-/// Gancho de teste `TVCOMUM_PONTE_TEST_MAP="origem=base,origem2=base2"` (vazio em produção).
+/// Gancho de teste `TVCOMUM_PONTE_TEST_MAP="origem=base,origem2=base2"`.
+/// Só vale em build de depuração: em release a variável é ignorada (SEC-001).
 fn mapear_teste(url: &str) -> String {
+    if !cfg!(debug_assertions) {
+        return url.to_string();
+    }
     let mapa = match std::env::var("TVCOMUM_PONTE_TEST_MAP") {
         Ok(m) if !m.trim().is_empty() => m,
         _ => return url.to_string(),
@@ -155,11 +206,21 @@ fn mapear_teste(url: &str) -> String {
 mod testes {
     use super::*;
 
+    // scenario: SC-e01s02-P0-08
     #[test]
     fn cabecalho_com_quebra_e_recusado() {
         assert!(cabecalho_seguro(Some("Agente/1.0")));
         assert!(!cabecalho_seguro(Some("Agente\r\nX-Injetado: 1")));
         assert!(!cabecalho_seguro(Some("Agente\nX: 1")));
         assert!(!cabecalho_seguro(Some("Agente\0")));
+    }
+
+    #[test]
+    fn enderecos_mistos_sao_recusados() {
+        let publico: SocketAddr = "8.8.8.8:80".parse().unwrap();
+        let privado: SocketAddr = "192.168.0.1:80".parse().unwrap();
+        assert!(conferir_enderecos(&[publico]).is_ok());
+        assert_eq!(conferir_enderecos(&[publico, privado]), Err(Falha::Recusado));
+        assert_eq!(conferir_enderecos(&[]), Err(Falha::Rede));
     }
 }
