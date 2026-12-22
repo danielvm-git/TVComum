@@ -1,3 +1,74 @@
-# Domain glossary — filled by the model-domain session.
-# Candidate terms from code: Canal, Rádio, Fonte, Lista, Ponte, Player/Motor, Favorito, Recente, Fora do ar.
-terms: []
+# Domain glossary — filled by define-language (2026-12-22).
+# Fonte narrativa: specs/UBIQUITOUS_LANGUAGE_LATEST.md
+# Termos detalhados: specs/tech-architecture/tech-stack.md § Domain Terms
+terms:
+  - term: Item
+    definition: "Conceito guarda-chuva de Canal e Rádio (kind tv|radio, id, name, logo, cc, country)."
+    not_to_confuse_with: "stream, player"
+    invariants:
+      - "Snapshot guardado (Favorito/Recente) remove chaves com _ (compact)."
+  - term: Canal
+    definition: "Item com kind tv; tem streams (Fonte[]) e group vindo da Lista."
+    not_to_confuse_with: "Rádio, Fonte"
+    invariants:
+      - "Canal sem nenhuma Fonte nunca é Fora do ar."
+  - term: Rádio
+    definition: "Item com kind radio; uma única url (Fonte) mais tags, codec, bitrate, hls."
+    not_to_confuse_with: "Canal"
+    invariants: []
+  - term: Fonte
+    definition: "Endereço de stream de um Item com cabeçalhos opcionais { url, ua, ref }."
+    not_to_confuse_with: "Lista, Item"
+    invariants:
+      - "URL local/privada é descartada (safeUrl -> '')."
+      - "Falha só é anotada quando checkOnline passa."
+  - term: Lista
+    definition: "Fonte de Itens baixada (playlists .m3u do iptv-org, metadados da API, buscas do Radio Browser)."
+    not_to_confuse_with: "playlist como formato de arquivo"
+    invariants:
+      - "Cache stale-while-revalidate (cached), TTL 12 h, países 7 dias."
+  - term: Ponte
+    definition: "Costura de rede que busca endereços remotos pelo app: orsay/ponte.py hoje; servidor loopback em Rust no desktop."
+    not_to_confuse_with: "Player, proxy genérico"
+    invariants:
+      - "Contrato /p?u=<url>[&ua=][&ref=][&hls=1]."
+      - "Nunca aplicada duas vezes (fromPonte)."
+      - "Só IPs públicos; IP resolvido e fixado a cada salto."
+      - "Nunca Access-Control-Allow-Origin: *."
+      - "Erro sem detalhe de rede."
+  - term: Player (motor)
+    definition: "Adaptador de reprodução atrás de uma interface (load, play, pause, seek, time, duration, paused, applyRect, destroy)."
+    not_to_confuse_with: "Item, elemento <video>"
+    invariants:
+      - "Motores hlsjs, html5, avplay, sef; desktop só usa hlsjs e html5."
+      - "Callbacks de tentativa anterior são ignorados (guardCb)."
+  - term: Favorito
+    definition: "Snapshot de Item guardado por tipo (tvcomum.fav:<kind>), alternado pelo id."
+    not_to_confuse_with: "Recente"
+    invariants:
+      - "Nunca escondido pelo filtro Fora do ar."
+  - term: Recente
+    definition: "Últimos 30 Itens tocados por tipo (tvcomum.rec:<kind>), sem duplicata por id."
+    not_to_confuse_with: "Favorito"
+    invariants:
+      - "Nunca escondido pelo filtro Fora do ar."
+  - term: Fora do ar
+    definition: "Estado derivado (não guardado): todas as Fontes com 2+ marcas de falha dentro de 3 dias."
+    not_to_confuse_with: "erro de rede momentâneo, estado persistido"
+    invariants:
+      - "Falha só conta com checkOnline."
+      - "Sucesso limpa (Fail.ok)."
+      - "Janela de 3 dias (FAIL_WINDOW)."
+      - "Mapa limitado a 600 (Orsay) / 800 (Tizen) entradas."
+  - term: Alvo
+    definition: "Um dos produtos do repositório: tizen/, orsay/, desktop/."
+    not_to_confuse_with: "branch, plataforma"
+    invariants:
+      - "Cada alvo tem a sua cópia do front-end."
+      - "tizen/ e orsay/ não são tocados pelo trabalho do desktop/."
+  - term: Diagnóstico
+    definition: "Painel aberto pela tecla vermelha (`): versão, alvo, ponte, janela, últimas teclas."
+    not_to_confuse_with: "log de terminal"
+    invariants:
+      - "Nunca mostra segredo."
+      - "Diag guarda só as 10 últimas teclas."

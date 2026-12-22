@@ -1,2 +1,30 @@
 # Story done/todo source of truth — populated by plan-work / build-epic.
-stories: []
+# BCPs recontados pelo motor BCP 13 dimensões (ciandt-oss/bcp-agent);
+# memória de cálculo em specs/verifications/BCP-e01-2026-12-22.md.
+development_status:
+  e01: todo
+  e01s01: todo
+  e01s02: todo
+  e01s03: todo
+  e01s04: todo
+stories:
+  - id: e01s01
+    title: 'Casca Tauri v2 do desktop'
+    status: todo
+    risk: P1
+    bcps: 11
+  - id: e01s02
+    title: 'Seam Rust — Ponte loopback /p'
+    status: todo
+    risk: P0
+    bcps: 36
+  - id: e01s03
+    title: 'Cópia desktop do front-end Orsay + overlay'
+    status: todo
+    risk: P1
+    bcps: 16
+  - id: e01s04
+    title: 'Smoke Playwright do desktop + docs'
+    status: todo
+    risk: P1
+    bcps: 21

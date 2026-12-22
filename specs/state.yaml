@@ -1,10 +1,60 @@
 project: TVComum
 bigpowers_version: 2.96.3
 workflow_mode: solo-git
-active_flow: null
-active_epic: null
-active_story: null
+active_flow: build
+active_epic: e01-casca-desktop
+active_story: e01s01
 updated: 2026-12-22
+
+project_cycle:
+  current_phase: 4        # BUILD (1 discover, 2 elaborate, 3 plan, 4 build, 5 verify, 6 release)
+  completed_phases: [1, 2, 3]
+
+environment:
+  os: macos
+  node: v24.22.2
+  pnpm: 11.5.0
+  rustc: 1.95.0 (Homebrew)
+  cargo: "1.95.0 (usar /opt/homebrew/bin/cargo; ~/.local/bin/cargo embrulha rtk e entra em laço em cargo --version)"
+  python: 3.13.13 (pyenv)
+  venv: .venv (--system-site-packages) com playwright + pillow 12.2.0
+  chrome: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+  ffmpeg: 8.1.1 (Homebrew)
+  playwright: "instalado em .venv (CHROME= aponta o navegador; sem download de browser)"
+  suite: "tests/rodar-todos.sh → testes com falha: 0 (8 suítes)"
+  scripts: "scripts/ + docs/templates/ci/ copiados do bigpowers (gates locais)"
+  root_manifest: "pyproject.toml (destrava a detecção de stack do wire-ci: python)"
+
+pre_code_gates:
+  kickoff-branch:
+    status: done
+    note: "branch feat/desktop já existia e está empurrado; baseline verde em 2026-12-22 (test_ponte.py corrigido para macOS)"
+  security-review:
+    status: done
+    artifact: specs/security/epics/e01/THREAT_MODEL.md
+  assess-impact:
+    status: done
+    artifact: specs/IMPACT_LATEST.md
+  plan-tests:
+    status: done
+    artifact: specs/tech-architecture/e01-TEST_PLAN_LATEST.md
+  define-language:
+    status: done
+    artifact: specs/UBIQUITOUS_LANGUAGE_LATEST.md
+  research-first:
+    status: done
+    artifact: specs/product/SCOPE_LATEST.yaml#prior_art
+  wire-ci:
+    status: done
+    artifact: .github/workflows/test-build-release.yml
+    note: "só a suíte existente (lint+test); build/empacotamento e CD ficam em S5; wire-ci.sh desta cópia não tem --validate/--dry-run (validado YAML com python)"
+  wire-observability:
+    status: scheduled
+    note: "escreve código (log JSON + scripts + seção Observability): rodar depois da e01s02, com tasks no capsule"
+  deepen-architecture:
+    status: deferred
+    note: "precisa de specs/import-boundaries.json + scripts/check-import-boundaries.sh (agora o script existe; falta o JSON)"
+
 handoff:
-  next_skill: survey-context
-  context: "Desktop target (Option B): fork danielvm-git/TVComum, Tauri v2 shell, third-copy front-end, macOS then Windows then Linux. Plan audit READY for S1. Conventions seeded (Agentic STE PASS), domain model + ADR-0001 (embedded loopback Ponte) recorded, player engine + failure parity decided. Scheduled: CI (wire-ci) with S5, deepen-architecture after import-boundaries scaffold."
+  next_skill: develop-tdd
+  context: "S1 planejada e todos os gates de pré-código fechados (Fase 0 ambiente, Fase 1 definições/security/impact/tests, Fase 2 CI). Começar por e01s01 com develop-tdd. Ver specs/epics/e01-casca-desktop/, specs/tech-architecture/e01-TEST_PLAN_LATEST.md (SC-*), specs/security/epics/e01/THREAT_MODEL.md."

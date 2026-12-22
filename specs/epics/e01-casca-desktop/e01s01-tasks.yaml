@@ -1,0 +1,48 @@
+story_id: e01s01
+spec: e01s01-casca-tauri.md
+title: 'Casca Tauri v2 do desktop'
+status: failing
+bcps: 11
+risk: P1
+security: low
+tasks:
+  - id: 1
+    description: 'Criar desktop/package.json (privado, scripts dev/build/tauri) e instalar @tauri-apps/cli v2 com pnpm [OK]'
+    verify: 'pnpm --dir desktop exec tauri --version'
+    risk: P2
+    status: failing
+    allure:
+      severity: normal
+      categories: ["desktop", "scaffold"]
+  - id: 2
+    description: 'Criar desktop/src-tauri/{Cargo.toml,build.rs,tauri.conf.json,capabilities/default.json,src/main.rs} e desktop/app/index.html de espaço reservado (frontendDist ../app)'
+    verify: 'cargo check --manifest-path desktop/src-tauri/Cargo.toml'
+    risk: P1
+    status: failing
+    allure:
+      severity: high
+      categories: ["desktop", "scaffold"]
+  - id: 3
+    description: 'Gerar ícones em desktop/src-tauri/icons/ a partir de logo.svg (pnpm --dir desktop exec tauri icon)'
+    verify: 'test -f desktop/src-tauri/icons/32x32.png && test -f desktop/src-tauri/icons/icon.icns && test -f desktop/src-tauri/icons/icon.ico'
+    risk: P2
+    status: failing
+    allure:
+      severity: normal
+      categories: ["desktop", "assets"]
+  - id: 4
+    description: 'Criar a janela principal em Rust (WebviewWindowBuilder, 1280x720, título TVComum, WebviewUrl::App("index.html"), initialization_script vazio nesta história)'
+    verify: 'grep -q "WebviewWindowBuilder" desktop/src-tauri/src/main.rs && cargo check --manifest-path desktop/src-tauri/Cargo.toml'
+    risk: P1
+    status: failing
+    allure:
+      severity: high
+      categories: ["desktop", "shell"]
+  - id: 5
+    description: 'Deixar a casca sem avisos de clippy e sem tocar em tizen/ ou orsay/'
+    verify: 'cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings && test -z "$(git diff --name-only HEAD -- tizen orsay)"'
+    risk: P1
+    status: failing
+    allure:
+      severity: high
+      categories: ["desktop", "lint"]

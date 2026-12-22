@@ -1,0 +1,56 @@
+story_id: e01s03
+spec: e01s03-copia-frontend.md
+title: 'Cópia desktop do front-end Orsay + overlay'
+status: failing
+bcps: 16
+risk: P1
+security: low
+tasks:
+  - id: 1
+    description: 'Escrever tests/test_desktop_copy.py (igualdade byte a byte de app.js e style.css, index.html sem Samsung e na ordem certa, config.js lindo __TVCOMUM_PONTE__, desktop.js presente, hls vendorizado igual ao do Tizen) — primeiro em vermelho'
+    verify: 'python3 tests/test_desktop_copy.py'
+    risk: P1
+    status: failing
+    allure:
+      severity: high
+      categories: ["desktop", "static-check"]
+  - id: 2
+    description: 'Copiar orsay/TVComum/js/app.js e orsay/TVComum/css/style.css para desktop/app/ sem nenhuma alteração'
+    verify: 'python3 tests/test_desktop_copy.py'
+    risk: P1
+    status: failing
+    allure:
+      severity: high
+      categories: ["desktop", "frontend"]
+  - id: 3
+    description: 'Escrever desktop/app/index.html enxuto: sem scripts MANAGER_WIDGET e sem os objects pluginPlayer/pluginNNavi, carregando vendor/hls.min.js, config.js, desktop.js e app.js'
+    verify: 'python3 tests/test_desktop_copy.py'
+    risk: P2
+    status: failing
+    allure:
+      severity: normal
+      categories: ["desktop", "frontend"]
+  - id: 4
+    description: 'Copiar tizen/js/vendor/hls.min.js e hls.LICENSE para desktop/app/js/vendor/'
+    verify: 'python3 tests/test_desktop_copy.py'
+    risk: P2
+    status: failing
+    allure:
+      severity: normal
+      categories: ["desktop", "assets"]
+  - id: 5
+    description: 'Escrever desktop/app/js/config.js (TVCOMUM_CONFIG.ponte lido de window.__TVCOMUM_PONTE__) e desktop/app/js/desktop.js (tela cheia em F11 e F, sem consumir as demais teclas)'
+    verify: 'python3 tests/test_desktop_copy.py'
+    risk: P1
+    status: failing
+    allure:
+      severity: high
+      categories: ["desktop", "frontend", "keys"]
+  - id: 6
+    description: 'Confirmar que orsay/ e tizen/ seguem intocados pelo alvo desktop'
+    verify: 'test -z "$(git diff --name-only HEAD -- orsay tizen)" && python3 tests/test_desktop_copy.py'
+    risk: P1
+    status: failing
+    allure:
+      severity: high
+      categories: ["desktop", "regression"]

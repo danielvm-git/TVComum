@@ -1,0 +1,80 @@
+story_id: e01s02
+spec: e01s02-ponte-rust.md
+title: 'Seam Rust — Ponte loopback /p'
+status: failing
+bcps: 36
+risk: P0
+security: high
+tasks:
+  - id: 1
+    description: 'Escrever desktop/src-tauri/tests/seam.rs com stubs HTTP em 127.0.0.2 (internet falsa) e 127.0.0.3 (rede local falsa) e os casos servidor_* (health, 404, HEAD) — primeiro em vermelho'
+    verify: 'cargo test --manifest-path desktop/src-tauri/Cargo.toml --test seam -- servidor_'
+    risk: P0
+    status: failing
+    allure:
+      severity: critical
+      categories: ["Security Review", "desktop", "seam"]
+  - id: 2
+    description: 'Implementar seam/servidor.rs (axum em 127.0.0.1:0, rotas / e /p, erros em texto puro) e seam/fetch.rs (reqwest com rustls, sem redirecionamento automático, User-Agent padrão, ua/ref, repasse de cabeçalhos)'
+    verify: 'cargo test --manifest-path desktop/src-tauri/Cargo.toml --test seam -- fetch_'
+    risk: P0
+    status: failing
+    allure:
+      severity: critical
+      categories: ["Security Review", "desktop", "seam"]
+  - id: 3
+    description: 'Fixar a resolução de IP: todo IP precisa ser público, cada salto de redirecionamento é reconferido e fixado, teto de 5 saltos, 303 vira GET sem Range, ganchos TVCOMUM_PONTE_TEST_PUBLIC e TVCOMUM_PONTE_TEST_MAP'
+    verify: 'cargo test --manifest-path desktop/src-tauri/Cargo.toml --test seam -- publico_'
+    risk: P0
+    status: failing
+    allure:
+      severity: critical
+      categories: ["Security Review", "desktop", "seam"]
+  - id: 4
+    description: 'Implementar seam/cors.rs: lista de origens do app (tauri://localhost, http://tauri.localhost, https://tauri.localhost), Access-Control-Allow-Origin só para elas com Vary: Origin, 403 para qualquer outra Origin'
+    verify: 'cargo test --manifest-path desktop/src-tauri/Cargo.toml --test seam -- cors_'
+    risk: P0
+    status: failing
+    allure:
+      severity: critical
+      categories: ["Security Review", "desktop", "seam"]
+  - id: 5
+    description: 'Limitar conexões simultâneas a 24 com 503 vazio, repassar Range e responder 502 sem detalhe de rede'
+    verify: 'cargo test --manifest-path desktop/src-tauri/Cargo.toml --test seam -- limite_ range_ erro_'
+    risk: P0
+    status: failing
+    allure:
+      severity: critical
+      categories: ["Security Review", "desktop", "seam"]
+  - id: 6
+    description: 'Criar o binário headless desktop/src-tauri/src/bin/tvcomum-ponte.rs: sobe o seam em 127.0.0.1:0, imprime o endereço e aceita --imprimir para imprimir e sair'
+    verify: 'cargo run -q --manifest-path desktop/src-tauri/Cargo.toml --bin tvcomum-ponte -- --imprimir | grep -qE "^http://127\.0\.0\.1:[0-9]+$"'
+    risk: P1
+    status: failing
+    allure:
+      severity: high
+      categories: ["desktop", "seam", "harness"]
+  - id: 7
+    description: 'Ligar o seam ao app: main.rs sobe o seam antes da janela e injeta window.__TVCOMUM_PONTE__ no initialization_script'
+    verify: 'grep -q "__TVCOMUM_PONTE__" desktop/src-tauri/src/main.rs && cargo check --manifest-path desktop/src-tauri/Cargo.toml'
+    risk: P1
+    status: failing
+    allure:
+      severity: high
+      categories: ["desktop", "shell"]
+  - id: 8
+    description: 'Fechar a história sem avisos de clippy e sem Access-Control-Allow-Origin curinga no crate'
+    verify: 'cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings && ! grep -rqn "Allow-Origin.*[*]" desktop/src-tauri/src'
+    risk: P0
+    status: failing
+    allure:
+      severity: critical
+      categories: ["Security Review", "desktop", "lint"]
+  - id: 9
+    description: 'Observabilidade (wire-observability): log do seam em JSON de uma linha (level, timestamp, message, evento, status) sem URL completa nem segredo, e seção Observability no AGENTS.md com os comandos de saúde (GET /, tail do log, diagnóstico pela tecla `)'
+    verify: 'grep -q "\"level\"" desktop/src-tauri/src/seam/*.rs && grep -q "## Observability" AGENTS.md'
+    risk: P2
+    status: failing
+    allure:
+      severity: normal
+      categories: ["desktop", "observability"]

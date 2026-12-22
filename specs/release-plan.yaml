@@ -1,2 +1,18 @@
-# Release plan index — populated by plan-release.
-epics: []
+# Release plan index — populated by plan-release (fatia = epic).
+# Mapa das fatias de specs/product/SCOPE_LATEST.yaml para epics:
+#   S1 -> e01  (capsule pronta em specs/epics/e01-casca-desktop/)
+#   S2 -> playback de TV ao vivo
+#   S3 -> rádio + busca/filtros pelo mesmo seam
+#   S4 -> endurecimento da ponte (invariantes de orsay/ponte.py) + regras de fora do ar
+#   S5 -> build Windows + matriz de CI
+#   S6 -> tentativa de build Linux (WebKitGTK + hls.js), melhor esforço
+epics:
+  - id: e01
+    slug: e01-casca-desktop
+    slice: S1
+    title: "Casca desktop (S1) — Tauri v2, Home pelas listas via seam Rust, teclado e diagnóstico"
+    status: planned
+    total_stories: 4
+    total_bcps: 84
+    capsule: specs/epics/e01-casca-desktop/
+    stories: [e01s01, e01s02, e01s03, e01s04]

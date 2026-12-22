@@ -29,3 +29,42 @@ slices:
     title: "Windows build + CI matrix (macOS .app/.dmg, Windows .msi), manual smoke"
   - id: S6
     title: "Linux build attempt (WebKitGTK + hls.js) — best effort, documented"
+
+# Prior art pesquisado por research-first (2026-12-22) — fonte real via opensrc, não memória.
+# Correção registrada: o 1º plano citou reqwest 0.12/axum 0.7; a pesquisa achou 0.13.5 e 0.8.9.
+prior_art:
+  researched: 2026-12-22
+  method: "opensrc (código real) + API de registries (npm/crates.io)"
+  items:
+    - need: "janela desktop com WebView e injeção de script antes da página carregar"
+      verdict: "adopt Tauri v2 (decisão Opção B, specs/PLAN-AUDIT_LATEST.md)"
+      evidence:
+        - "crates tauri max_stable 2.13.1; npm @tauri-apps/cli latest 2.13.1"
+        - "crates/tauri/src/webview/webview_window.rs:945 pub fn initialization_script(mut self, script: impl Into<String>) -> Self"
+        - "crates/tauri/src/webview/webview_window.rs:806 pub fn inner_size(mut self, width: f64, height: f64)"
+        - "crates/tauri/src/webview/webview_window.rs:845 pub fn title<S: Into<String>>(mut self, title: S)"
+        - "crates/tauri-utils/src/config.rs:77-83 pub enum WebviewUrl { External(Url), App(PathBuf) }"
+      slopcheck: "[OK]"
+    - need: "servidor HTTP loopback com roteamento e corpo em fluxo"
+      verdict: "adopt axum 0.8 + tokio (já trazido pelo Tauri v2)"
+      evidence:
+        - "crates axum max_stable 0.8.9"
+        - "axum/src/routing/mod.rs:179 pub fn route(self, path: &str, method_router: MethodRouter<S>) -> Self"
+        - "axum/src/routing/method_routing.rs:55 'get routes will also be called for HEAD requests but will have the response body removed'"
+      slopcheck: "[OK]"
+    - need: "cliente HTTP com IP fixado por salto e sem redirecionamento automático"
+      verdict: "adopt reqwest 0.13.5 (default-tls já é rustls; feature chama `rustls`, não `rustls-tls`)"
+      evidence:
+        - "crates reqwest max_stable 0.13.5"
+        - "src/async_impl/client.rs:2370 pub fn resolve(self, domain: &str, addr: SocketAddr) -> ClientBuilder"
+        - "src/async_impl/client.rs:1415 pub fn redirect(mut self, policy: redirect::Policy) -> ClientBuilder"
+      slopcheck: "[OK]"
+    - need: "HLS no WebView (hls.js e nativo)"
+      verdict: "compose — hls.min.js já vendorizado em tizen/js/vendor + HLS nativo do WKWebView/WebView2"
+      evidence: ["tizen/js/vendor/hls.min.js e hls.LICENSE presentes no repo"]
+      slopcheck: "[OK]"
+    - need: "teste de UI headless reaproveitando a suíte existente"
+      verdict: "extend — reusar tests/test_orsay.py / tests/test_tvcomum.py (Playwright Python + CHROME=)"
+      evidence: ["tests/rodar-todos.sh já roda 8 suítes; tests/test_ponte.py usa stubs 127.0.0.2/127.0.0.3"]
+      slopcheck: "[OK]"
+  decision_summary: "adopt Tauri v2 2.13 + axum 0.8 + reqwest 0.13; extend a suíte Playwright; compose com o hls.js do Tizen. Nada a construir do zero."
