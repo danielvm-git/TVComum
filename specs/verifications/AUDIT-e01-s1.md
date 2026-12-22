@@ -101,7 +101,7 @@ Alvo: `desktop/` (Rust + Tauri + cópia do front-end), `tests/test_desktop*.py`,
 
 ## Resultado
 
-**PASS** — 0 itens ✗. Rodapé: `cargo clippy -D warnings` limpo; 28 testes Rust (8 unitários + 20 de
-integração); 17 checagens estáticas; 10 do smoke Playwright; `sh tests/rodar-todos.sh` com 0 falhas.
+**PASS** — 0 itens ✗. Rodapé: `cargo clippy -D warnings` limpo; 35 testes Rust (9 unitários + 25 de integração + 1 de
+proxy); 17 checagens estáticas; 10 do smoke Playwright; `sh tests/rodar-todos.sh` com 0 falhas.
 
 Próximo passo: `request-review` (segunda opinião independente).

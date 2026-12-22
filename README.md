@@ -74,6 +74,8 @@ Linux (S6). Build v1 sai **sem assinatura**.
 ```sh
 # ambiente de teste (uma vez): venv com Playwright; o navegador vem de CHROME=
 python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r requirements.txt
+# os comandos python3 abaixo rodam com o venv na frente do PATH:
+export PATH="$PWD/.venv/bin:$PATH"
 
 pnpm --dir desktop install          # CLI do Tauri
 pnpm --dir desktop dev              # abre a janela (dev)
@@ -82,7 +84,7 @@ pnpm --dir desktop build            # gera o pacote (S5)
 # testes do desktop
 python3 tests/test_desktop_copy.py                       # guarda estática das cópias/overlay
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" python3 tests/test_desktop.py
-cargo test --manifest-path desktop/src-tauri/Cargo.toml  # seam Rust (24 testes)
+cargo test --manifest-path desktop/src-tauri/Cargo.toml  # seam Rust (unitários + integração)
 cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
 
 # suíte de sempre (Tizen/Orsay/ponte/etc.)

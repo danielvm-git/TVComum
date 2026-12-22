@@ -23,7 +23,8 @@ Python).
 
 | ID | Severidade | Categoria / CWE | Arquivo:linha | Cenário | Correção |
 |---|---|---|---|---|---|
-| SEC-001 | **Média** (corrigido nesta revisão) | Gancho de teste honrado em release / CWE-489 (debug code) | `desktop/src-tauri/src/seam/mod.rs` `testes_publicos()`, `seam/fetch.rs` `mapear_teste()` | num build release, `TVCOMUM_PONTE_TEST_PUBLIC=192.168.0.1` faria a ponte tratar um IP da rede local como público e `TVCOMUM_PONTE_TEST_MAP` desviaria qualquer host — SSRF/redirect para a rede de casa se a variável estivesse no ambiente do usuário | ganchos agora retornam vazio quando `!cfg!(debug_assertions)`; testes de integração e o smoke rodam em perfil de depuração e continuam verdes |
+| SEC-001 | **Média** (corrigido) | Gancho de teste honrado em release / CWE-489 (debug code) | `desktop/src-tauri/src/seam/mod.rs` `testes_publicos()`, `seam/fetch.rs` `mapear_teste()` | num build release, `TVCOMUM_PONTE_TEST_PUBLIC=192.168.0.1` faria a ponte tratar um IP da rede local como público e `TVCOMUM_PONTE_TEST_MAP` desviaria qualquer host — SSRF/redirect para a rede de casa se a variável estivesse no ambiente do usuário | ganchos agora retornam vazio quando `!cfg!(debug_assertions)`; o job `desktop` do CI compila o binário release e confere 403 |
+| SEC-012 | **Média** (corrigido na revisão dupla-cega) | Proxy do ambiente anula a fixação de IP / CWE-441 | `seam/fetch.rs` `cliente_fixado` | com `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` no ambiente, o `reqwest` mandava o pedido ao proxy e quem resolvia o DNS era o proxy — SSRF/DNS rebinding de volta | `.no_proxy()` no builder + regressão em `desktop/src-tauri/tests/proxy.rs` |
 | SEC-002 | Baixa (aceito) | Exposição de dado sensível em log / CWE-532 | `seam/mod.rs` `linha_json()` | a URL logada é truncada em 120 caracteres, mas o início pode conter token de query de stream | aceito: log só em stderr local, sem envio; recomendação para S4: logar só esquema+host+path |
 | SEC-003 | Baixa (aceito, decisão ADR-0001) | Ausência de autenticação no loopback / CWE-306 | `seam/servidor.rs` | qualquer processo local pode chamar `/p` | mitigado por `Host` local + allowlist de `Origin` (pedido de página web é recusado com 403) e por só buscar IP público; token exigiria segredo no front-end copiado |
 | SEC-004 | Info (verificado) | Injeção de cabeçalho / CWE-113 | `seam/fetch.rs` `cabecalho_seguro()` | `ua`/`ref` com CR, LF ou NUL quebrariam a requisição upstream | coberto por teste `fetch_cabecalho_com_quebra_recusado` |
@@ -50,5 +51,5 @@ Nenhum achado **ALTO** com confiança ≥ 8. Nenhum segredo, chave ou certificad
 ## 5. Veredito
 
 **PASS** — 0 achados altos; 1 médio corrigido nesta revisão (SEC-001), 2 baixos aceitos com
-justificativa (SEC-002, SEC-003). Evidência dos testes: `cargo test` 27 verdes (7 unitários +
-20 de integração), `tests/test_ponte.py` 17 verdes, `tests/test_desktop.py` 10 verdes.
+justificativa (SEC-002, SEC-003). Evidência dos testes: `cargo test` 35 verdes (9 unitários + 25 de integração + 1 de proxy),
+`tests/test_ponte.py` 17 verdes, `tests/test_desktop.py` 10 verdes.

@@ -99,13 +99,22 @@ def achar_cargo():
 
 
 def garantir_binario():
-    alvo = os.path.join(ROOT, '..', 'desktop', 'src-tauri', 'target', 'debug', 'tvcomum-ponte')
-    if os.path.exists(alvo):
-        return alvo
-    subprocess.run([achar_cargo(), 'build', '--manifest-path',
-                    os.path.join(ROOT, '..', 'desktop', 'src-tauri', 'Cargo.toml'), '--bin', 'tvcomum-ponte'],
-                   check=True)
-    return alvo
+    """Compila sempre (é incremental) e devolve o executável informado pelo cargo.
+
+    Não monta `target/debug/...` à mão: assim um binário velho nunca passa por novo (SF-7).
+    """
+    r = subprocess.run([achar_cargo(), 'build', '--manifest-path',
+                        os.path.join(ROOT, '..', 'desktop', 'src-tauri', 'Cargo.toml'),
+                        '--bin', 'tvcomum-ponte', '--message-format=json'],
+                       capture_output=True, text=True, check=True)
+    for linha in r.stdout.splitlines():
+        try:
+            obj = json.loads(linha)
+        except ValueError:
+            continue
+        if obj.get('reason') == 'compiler-artifact' and obj.get('executable'):
+            return obj['executable']
+    sys.exit('não achei o executável do tvcomum-ponte na saída do cargo build')
 
 
 stub_ip = os.environ.get('DESKTOP_STUB_IP') or ('127.0.0.2' if pode_escutar('127.0.0.2') else '127.0.0.1')
@@ -120,6 +129,8 @@ ambiente = dict(os.environ,
                                        % (stub_ip, stub_porta, stub_ip, stub_porta))
 ponte = subprocess.Popen([binario], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=ambiente)
 base = ponte.stdout.readline().strip()
+print('nota: Chrome roda com --disable-features=LocalNetworkAccessChecks (T-15); sem isso o XHR de')
+print('      http://tauri.localhost para 127.0.0.1 e bloqueado pelo Chromium (2 de 10 checagens falham)')
 print('ponte:', base, '| stub:', '%s:%d' % (stub_ip, stub_porta))
 check('a ponte anunciou o endereço', re.match(r'^http://127\.0\.0\.1:[0-9]+$', base) is not None, base)
 

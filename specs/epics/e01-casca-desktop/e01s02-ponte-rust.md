@@ -123,7 +123,7 @@ Not applicable — nenhum canal de notificação; recusas e falhas vão para o s
 
 - Latência acrescentada por salto: menos de 5 ms de CPU (cópia em blocos de 64 KiB).
 - Conexões simultâneas: no máximo 24; a 25ª recebe 503 em menos de 50 ms.
-- Tempo limite de upstream: 30 s; tempo limite de cliente: 60 s.
+- Tempo limite por salto: 30 s (cobre cabeçalho e corpo; é o que libera a vaga de cliente lento).
 - Saltos de redirecionamento: no máximo 5.
 - Vazamento de memória: nenhum (corpo copiado em fluxo, nunca acumulado em memória nesta história).
 

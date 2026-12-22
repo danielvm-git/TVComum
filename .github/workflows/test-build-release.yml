@@ -30,6 +30,8 @@ jobs:
           for f in empacotar.sh tests/rodar-todos.sh orsay/preparar-pendrive.sh scripts/*.sh scripts/lib/*.sh; do
             bash -n "$f" || exit 1
           done
+      - name: Guarda estática do alvo desktop (cópias + overlay)
+        run: python3 tests/test_desktop_copy.py
 
   test:
     runs-on: ubuntu-latest
@@ -44,3 +46,38 @@ jobs:
       - name: Suíte existente (tizen, orsay, ponte, cc, filtros, robustez)
         run: |
           CHROME=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium) sh tests/rodar-todos.sh
+
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - name: Dependências do Tauri (WebKitGTK)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev librsvg2-dev patchelf
+      - run: pip install -r requirements.txt
+      - name: Clippy do seam
+        run: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
+      - name: Testes do seam (Rust)
+        run: cargo test --manifest-path desktop/src-tauri/Cargo.toml
+      - name: Ganchos de teste são ignorados em release (SEC-001)
+        run: |
+          cargo build --release --manifest-path desktop/src-tauri/Cargo.toml --bin tvcomum-ponte
+          TVCOMUM_PONTE_TEST_PUBLIC=192.168.0.1 desktop/src-tauri/target/release/tvcomum-ponte > /tmp/ponte.txt &
+          sleep 1
+          base=$(cat /tmp/ponte.txt)
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$base/p?u=http%3A%2F%2F192.168.0.1%2F")
+          test "$code" = "403"
+      - name: Smoke do desktop (Playwright + ponte Rust)
+        run: |
+          CHROME=$(command -v google-chrome || command -v google-chrome-stable) python3 tests/test_desktop.py

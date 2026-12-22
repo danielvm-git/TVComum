@@ -51,8 +51,8 @@ phases:
     closed: true
     count: 0
   terminal_verdict:
-    command: "export PATH=\"$PWD/.venv/bin:/opt/homebrew/bin:$PATH\" CHROME=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\"; cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings && cargo test --manifest-path desktop/src-tauri/Cargo.toml && python3 tests/test_desktop_copy.py && python3 tests/test_desktop.py && sh tests/rodar-todos.sh"
+    command: "PATH=\"/Users/danielvm/Developer/TVComum-fork/.venv/bin:/Users/danielvm/Developer/TVComum-fork/.venv/bin:/opt/homebrew/bin:/Users/danielvm/.pi/agent/bin:/Users/danielvm/.nvm/versions/node/v24.22.2/bin:/Applications/Orca.app/Contents/Resources/bin:/Users/danielvm/.local/bin:/Users/danielvm/.mimocode/bin:/Users/danielvm/.antigravity-ide/antigravity-ide/bin:/Users/danielvm/.antigravity/antigravity/bin:/Users/danielvm/.pyenv/shims:/Users/danielvm/.pyenv/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/Library/Apple/usr/bin:/Users/danielvm/Library/pnpm/bin:/Users/danielvm/.unity/bin:/Users/danielvm/.volta/bin:/Users/danielvm/.asdf/shims:/Users/danielvm/.fnm/aliases/default/bin:/Users/danielvm/.local/share/mise/shims:/Users/danielvm/Library/pnpm:/Users/danielvm/.yarn/bin:/Users/danielvm/.bun/bin:/usr/local/sbin:/nix/var/nix/profiles/default/bin:/Users/danielvm/bin:/Users/danielvm/.nix-profile/bin:/Users/danielvm/.opencode/bin:/Users/danielvm/.vite-plus/bin:/Users/danielvm/.grok/bin:/Users/danielvm/.minimax-code/bin\" CHROME=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings && cargo test --manifest-path desktop/src-tauri/Cargo.toml && python3 tests/test_desktop_copy.py && python3 tests/test_desktop.py && sh tests/rodar-todos.sh"
     exit_code: 0
-    captured_at: "2026-12-22T12:15:22Z"
+    captured_at: "2026-12-22T13:12:46Z"
     note: "single run — output captured from one invocation"
-    output_tail: "OK"
+    output_tail: "testes com falha: 0"

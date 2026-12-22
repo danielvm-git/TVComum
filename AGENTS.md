@@ -55,6 +55,8 @@ Stack: vanilla ES5 HTML/CSS/JS front-end. Rust + Tauri v2 desktop shell. Python 
 
 ## Test
 
+> Use `export PATH="$PWD/.venv/bin:$PATH"` antes dos comandos `python3` (Playwright e Pillow vivem no `.venv`).
+
 Run `CHROME=/path/to/chrome sh tests/rodar-todos.sh` for existing targets.
 Desktop commands land in S1 of `specs/PLAN-AUDIT_LATEST.md`.
 

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use reqwest::redirect::Policy;
 use reqwest::Url;
+use url::Host;
 
 use crate::seam::{ip_publico, CABECALHOS_REPASSADOS, MAX_SALTOS, TIMEOUT_UPSTREAM, UA_PADRAO};
 
@@ -80,8 +81,11 @@ async fn um_salto(url: &Url, busca: &Busca, pedido: &Pedido) -> Result<reqwest::
 }
 
 /// Cliente que só conecta no IP já conferido, mantendo o nome para SNI e certificado.
+/// `no_proxy()` é obrigatório: sem ele o reqwest usa HTTP_PROXY/HTTPS_PROXY do ambiente e quem
+/// resolve o DNS passa a ser o proxy, anulando a fixação de IP (M-01/MF-1 dos revisores).
 fn cliente_fixado(host: &str, endereco: SocketAddr) -> Result<reqwest::Client, Falha> {
     reqwest::Client::builder()
+        .no_proxy()
         .redirect(Policy::none())
         .resolve(host, endereco)
         .timeout(Duration::from_secs(TIMEOUT_UPSTREAM))
@@ -97,7 +101,7 @@ fn seguinte(
     pedido: &Pedido,
 ) -> Result<Seguinte, Falha> {
     let status = resposta.status().as_u16();
-    let Some(loc) = destino(resposta, status) else {
+    let Some(loc) = destino(resposta, status)? else {
         return Ok(Seguinte::Parar);
     };
     if salto == MAX_SALTOS {
@@ -108,11 +112,15 @@ fn seguinte(
 }
 
 /// Cabeçalho `Location` quando a resposta é um redirecionamento que a ponte segue.
-fn destino(resposta: &reqwest::Response, status: u16) -> Option<&str> {
+/// `Location` com bytes que não são UTF-8 é recusado (não dá para seguir sem inventar destino).
+fn destino(resposta: &reqwest::Response, status: u16) -> Result<Option<&str>, Falha> {
     if !matches!(status, 301 | 302 | 303 | 307 | 308) {
-        return None;
+        return Ok(None);
     }
-    resposta.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok())
+    match resposta.headers().get(reqwest::header::LOCATION) {
+        None => Ok(None),
+        Some(v) => v.to_str().map(Some).map_err(|_| Falha::Recusado),
+    }
 }
 
 /// 303 vira GET e descarta o `Range`; os demais saltos repetem verbo e faixa.
@@ -147,19 +155,30 @@ async fn alvo_publico(url: &Url) -> Result<(String, SocketAddr), Falha> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err(Falha::Recusado);
     }
-    let host = url.host_str().ok_or(Falha::Recusado)?.to_string();
     let porta = url.port_or_known_default().ok_or(Falha::Recusado)?;
-    if let Ok(ip) = host.parse::<IpAddr>() {
-        return ip_publico(ip)
-            .then(|| (host.clone(), SocketAddr::new(ip, porta)))
-            .ok_or(Falha::Recusado);
+    let host = url.host_str().ok_or(Falha::Recusado)?.to_string();
+    // `url.host()` já separa literal IPv4/IPv6 (sem colchetes) de nome DNS (SF-1).
+    match url.host() {
+        Some(Host::Ipv4(v4)) => literal(host, IpAddr::V4(v4), porta),
+        Some(Host::Ipv6(v6)) => literal(host, IpAddr::V6(v6), porta),
+        Some(Host::Domain(_)) => {
+            let enderecos: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), porta))
+                .await
+                .map_err(|_| Falha::Rede)?
+                .collect();
+            conferir_enderecos(&enderecos)?;
+            Ok((host, enderecos[0]))
+        }
+        None => Err(Falha::Recusado),
     }
-    let enderecos: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), porta))
-        .await
-        .map_err(|_| Falha::Rede)?
-        .collect();
-    conferir_enderecos(&enderecos)?;
-    Ok((host, enderecos[0]))
+}
+
+/// Endereço literal: só segue se o IP for público.
+fn literal(host: String, ip: IpAddr, porta: u16) -> Result<(String, SocketAddr), Falha> {
+    if !ip_publico(ip) {
+        return Err(Falha::Recusado);
+    }
+    Ok((host, SocketAddr::new(ip, porta)))
 }
 
 /// Todo endereço resolvido precisa ser público (bloqueia DNS rebinding com resposta mista).
@@ -213,6 +232,18 @@ mod testes {
         assert!(!cabecalho_seguro(Some("Agente\r\nX-Injetado: 1")));
         assert!(!cabecalho_seguro(Some("Agente\nX: 1")));
         assert!(!cabecalho_seguro(Some("Agente\0")));
+    }
+
+    // scenario: SC-e01s02-P0-04
+    #[test]
+    fn ipv6_literal_vai_pelo_caminho_de_ip() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let curto = |u: &str| runtime.block_on(alvo_publico(&Url::parse(u).unwrap()));
+        assert_eq!(curto("http://[::1]/").unwrap_err(), Falha::Recusado);
+        assert_eq!(curto("http://[::ffff:127.0.0.1]/").unwrap_err(), Falha::Recusado);
+        assert_eq!(curto("http://[fe80::1]/").unwrap_err(), Falha::Recusado);
+        assert!(curto("http://[2606:4700:4700::1111]/").is_ok());
+        assert!(curto("http://[::1]:8590/").is_err());
     }
 
     #[test]

@@ -45,3 +45,24 @@ se desligue a checagem (`--disable-features=LocalNetworkAccessChecks`). O WKWebV
 aplica essa regra (o app funciona). No **WebView2 (Windows)** a mesma engine do Chrome está
 presente: verificar na S5 e, se bloquear, usar `app.windows[].additionalBrowserArgs` na janela.
 Ver `specs/security/epics/e01/THREAT_MODEL.md` T-15.
+
+## Correções da revisão dupla-cega (respond-review, 2026-12-22)
+
+- **M-01/MF-1**: `.no_proxy()` no cliente da ponte — sem isso `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`
+  desviavam o pedido e quem resolvia o DNS era o proxy (fixação de IP anulada). Regressão em
+  `desktop/src-tauri/tests/proxy.rs`.
+- **S-01/SF-1**: `alvo_publico` usa `url.host()` (enum `Host`) — IPv6 literal com colchetes deixa de
+  cair no caminho de DNS; `[::1]`, `[::ffff:10.0.0.1]`, `[fe80::1]` dão 403 e `[2606:4700:4700::1111]` é aceito.
+- **S-02/S-03/SF-2**: `ip_publico` cobre `0.0.0.0/8`, `100::/64`, `2001::/23` e `2002::/16`.
+- **S-04/SF-8**: stub de "rede local" com contador (127.0.0.3 ou ::1) prova "nenhum pedido recebido";
+  teste do cliente que fecha a conexão no meio (AC 6j).
+- **SF-3**: rota `OPTIONS /p` (preflight com `Access-Control-Allow-Private-Network`); o LNA de
+  permissão do Chrome ≥ 142 continua exigindo a flag no smoke — medido e registrado em T-15.
+- **SF-4**: `TIMEOUT_CLIENTE` removido; o prazo de 30 s por salto é o limite efetivo.
+- **SF-5**: respostas de erro (403/502/503) levam os cabeçalhos de CORS da origem aceita; a recusa
+  de origem continua sem ACAO.
+- **C-01**: `Host` obrigatório e único (fail-closed), inclusive em `GET /` (C-2).
+- **C-3**: `Location` não-UTF-8 → 403 em vez de repassar 302 sem destino.
+- **SF-6/C-7**: CI ganhou o job `desktop` (clippy, cargo test, binário release sem ganchos de
+  teste, smoke Playwright); `lint` roda a guarda estática.
+- **SF-7**: o smoke sempre compila o binário (incremental) e usa o caminho informado pelo cargo.

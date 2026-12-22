@@ -20,8 +20,8 @@ pub const ORIGENS_DO_APP: [&str; 3] = [
 
 pub const MAX_CONEXOES: usize = 24;
 pub const MAX_SALTOS: usize = 5;
+/// Prazo total de cada salto (cobre cabeçalho e corpo): limita também o cliente lento.
 pub const TIMEOUT_UPSTREAM: u64 = 30;
-pub const TIMEOUT_CLIENTE: u64 = 60;
 pub const UA_PADRAO: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
 
 /// Cabeçalhos que a ponte repassa do upstream (como `PASS_HEADERS` do `ponte.py`).
@@ -91,7 +91,7 @@ pub fn ip_publico(ip: IpAddr) -> bool {
 
 fn ipv4_publico(ip: Ipv4Addr) -> bool {
     let [a, b, c, _] = ip.octets();
-    if ip.is_private()
+    if a == 0 || ip.is_private()
         || ip.is_loopback()
         || ip.is_link_local()
         || ip.is_broadcast()
@@ -116,8 +116,11 @@ fn ipv6_publico(ip: Ipv6Addr) -> bool {
     let seg = ip.segments();
     let unica_local = (seg[0] & 0xfe00) == 0xfc00; // fc00::/7
     let link_local = (seg[0] & 0xffc0) == 0xfe80; // fe80::/10
-    let documentacao = seg[0] == 0x2001 && seg[1] == 0x0db8;
-    !(unica_local || link_local || documentacao)
+    let documentacao = seg[0] == 0x2001 && seg[1] == 0x0db8; // 2001:db8::/32
+    let descarte = seg[0] == 0x0100 && seg[1] == 0 && seg[2] == 0 && seg[3] == 0; // 100::/64
+    let teredo_benchmark = seg[0] == 0x2001 && seg[1] <= 0x01ff; // 2001::/23
+    let seis_para_quatro = seg[0] == 0x2002; // 2002::/16 (embute IPv4)
+    !(unica_local || link_local || documentacao || descarte || teredo_benchmark || seis_para_quatro)
 }
 
 /// Linha de log em JSON (uma linha) — `level`, `timestamp`, `message`, `evento`, `url`, `status`, `motivo`.
@@ -204,13 +207,20 @@ mod testes {
 
     #[test]
     fn ip_publico_recusa_faixas_locais() {
-        for ip in ["192.168.0.1", "10.0.0.1", "127.0.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0"] {
+        for ip in [
+            "192.168.0.1", "10.0.0.1", "127.0.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0",
+            "0.0.0.1", "0.1.2.3", "0.255.255.255",
+        ] {
             assert!(!ip_publico(ip.parse().unwrap()), "{ip}");
         }
-        for ip in ["::1", "fc00::1", "fe80::1", "2001:db8::1"] {
+        for ip in [
+            "::1", "fc00::1", "fe80::1", "2001:db8::1", "100::1", "2001::1", "2001:2::1",
+            "2002:7f00:1::", "2002:c0a8:101::1",
+        ] {
             assert!(!ip_publico(ip.parse().unwrap()), "{ip}");
         }
         assert!(ip_publico("8.8.8.8".parse().unwrap()));
+        assert!(ip_publico("2606:4700:4700::1111".parse().unwrap()));
     }
 
     #[test]

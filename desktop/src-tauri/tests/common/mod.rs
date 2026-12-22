@@ -5,7 +5,8 @@
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -19,7 +20,15 @@ pub struct Ctx {
     pub base: String,
     pub stub: u16,
     pub publico: IpAddr,
+    /// Endereço e porta do stub de "rede local" (127.0.0.3, ou ::1 quando 127.0.0.3 não existe).
+    pub lan: IpAddr,
+    pub lan_porta: u16,
+    /// Quantos pedidos o stub de rede local recebeu (o esperado é sempre 0).
+    pub lan_pedidos: Arc<AtomicUsize>,
 }
+
+/// Segredo que só existe no stub de rede local: se aparecer numa resposta, a ponte vazou.
+pub const SEGREDO: &str = "SEGREDO-DO-ROTEADOR";
 
 pub fn ctx() -> &'static Ctx {
     static CTX: OnceLock<Ctx> = OnceLock::new();
@@ -32,8 +41,9 @@ pub fn ctx() -> &'static Ctx {
         std::env::set_var("TVCOMUM_PONTE_TEST_PUBLIC", publico.to_string());
         std::env::remove_var("TVCOMUM_PONTE_TEST_MAP");
         let stub = subir_stub(publico);
+        let (lan, lan_porta, lan_pedidos) = subir_stub_lan();
         let ponte = tvcomum_desktop_lib::seam::iniciar().expect("subir a ponte");
-        Ctx { base: ponte.base, stub, publico }
+        Ctx { base: ponte.base, stub, publico, lan, lan_porta, lan_pedidos }
     })
 }
 
@@ -130,6 +140,42 @@ fn subir_stub(ip: IpAddr) -> u16 {
         });
     });
     porta
+}
+
+pub async fn lan(contador: axum::extract::State<Arc<AtomicUsize>>) -> Response {
+    contador.0.fetch_add(1, Ordering::SeqCst);
+    resposta(StatusCode::OK, SEGREDO.to_string(), "text/plain")
+}
+
+/// Sobe o stub de "rede local" no primeiro endereço privado que aceitar bind: 127.0.0.3
+/// (Linux) ou ::1 (macOS, onde 127.x além de 127.0.0.1 não existe sem alias).
+fn subir_stub_lan() -> (IpAddr, u16, Arc<AtomicUsize>) {
+    let contador = Arc::new(AtomicUsize::new(0));
+    let candidatos: [IpAddr; 2] = [IpAddr::from([127, 0, 0, 3]), IpAddr::from([0, 0, 0, 0, 0, 0, 0, 1])];
+    for ip in candidatos {
+        let Ok(ouvinte) = std::net::TcpListener::bind(SocketAddr::new(ip, 0)) else {
+            continue;
+        };
+        ouvinte.set_nonblocking(true).expect("nonblocking");
+        let porta = ouvinte.local_addr().unwrap().port();
+        let estado = contador.clone();
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+            rt.block_on(async move {
+                let app = Router::new().route("/segredo", get(lan)).with_state(estado);
+                let l = tokio::net::TcpListener::from_std(ouvinte).unwrap();
+                let _ = axum::serve(l, app).await;
+            });
+        });
+        return (ip, porta, contador);
+    }
+    panic!("nenhum endereço de rede local disponível para o stub");
+}
+
+/// URL do stub de rede local, com colchetes quando é IPv6.
+pub fn url_lan(ctx: &Ctx, caminho: &str) -> String {
+    let host = if ctx.lan.is_ipv6() { format!("[{}]", ctx.lan) } else { ctx.lan.to_string() };
+    format!("http://{host}:{}{caminho}", ctx.lan_porta)
 }
 
 pub struct Resposta {
