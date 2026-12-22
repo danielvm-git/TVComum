@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Permissões da janela principal: só o núcleo do Tauri (sem fs, shell ou http).","local":true,"windows":["main"],"permissions":["core:default"]}}

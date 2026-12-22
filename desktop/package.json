@@ -1,0 +1,14 @@
+{
+  "name": "tvcomum-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "TVComum para macOS, Windows e Linux — casca Tauri v2 (alvo desktop/)",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

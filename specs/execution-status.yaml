@@ -2,15 +2,15 @@
 # BCPs recontados pelo motor BCP 13 dimensões (ciandt-oss/bcp-agent);
 # memória de cálculo em specs/verifications/BCP-e01-2026-12-22.md.
 development_status:
-  e01: todo
-  e01s01: todo
+  e01: in_progress
+  e01s01: done
   e01s02: todo
   e01s03: todo
   e01s04: todo
 stories:
   - id: e01s01
     title: 'Casca Tauri v2 do desktop'
-    status: todo
+    status: done
     risk: P1
     bcps: 11
   - id: e01s02
