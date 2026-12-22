@@ -1,0 +1,14 @@
+[project]
+name = "tvcomum"
+version = "0.1.0"
+description = "TVComum — TV ao vivo e rádios abertas do iptv-org e do Radio Browser (Tizen, Orsay e desktop)"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+# Dependências da suíte de testes (tests/rodar-todos.sh). O navegador vem de CHROME=.
+test = ["playwright", "pillow"]
+
+[tool.tvcomum]
+# Alvos do repositório: cada um tem o seu próprio front-end ES5 (ver CONVENTIONS.md).
+targets = ["tizen", "orsay", "desktop"]

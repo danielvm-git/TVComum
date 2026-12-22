@@ -1,0 +1,4 @@
+# Dependências usadas pela suíte de testes (tests/rodar-todos.sh e tests/test_desktop.py).
+# Pillow gera os arquivos falsos de tests/make_assets.py; playwright controla o Chrome de CHROME=.
+playwright
+pillow
