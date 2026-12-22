@@ -81,7 +81,7 @@ Dynamic elements: `window.__TVCOMUM_PONTE__` injetado na página; `TVCOMUM_CONFI
 Termo de domínio **Ponte** (`specs/tech-architecture/tech-stack.md`). Sem entidades persistidas; contratos de código:
 
 - `seam/mod.rs` — `pub struct EnderecoPonte { pub porta: u16, pub base: String }`; `pub fn iniciar() -> std::io::Result<EnderecoPonte>`; `pub fn ip_publico(ip: IpAddr) -> bool`; `pub fn origem_do_app(origin: &str) -> bool`; `pub const ORIGENS_DO_APP: [&str; 3]` = `tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`.
-- `seam/servidor.rs` — roteador `axum` com estado `Estado { limite: Arc<Semaphore> }` (24 permissões); `GET|HEAD /p`, `GET /`, `fallback` 404.
+- `seam/servidor.rs` — roteador `axum` com estado `Estado { vagas: Arc<Semaphore> }` (24 permissões); `GET|HEAD /p`, `GET /`, `fallback` 404.
 - `seam/fetch.rs` — `pub struct Busca { pub url: String, pub ua: Option<String>, pub referencia: Option<String> }`; `pub struct RespostaRemota { pub status: u16, pub cabecalhos: Vec<(String, String)>, pub corpo: Corpo }`; `pub async fn buscar(busca: Busca, verbo: &str, range: Option<&str>) -> Result<RespostaRemota, Falha>`; `pub enum Falha { Recusado, Rede }`.
 - `seam/cors.rs` — `pub fn cabecalhos_cors(origin: &str) -> Result<Vec<(&'static str, String)>, Falha>`.
 - Constantes: `MAX_CONEXOES = 24`, `MAX_SALTOS = 5`, `TIMEOUT_UPSTREAM = 30s`, `TIMEOUT_CLIENTE = 60s`, `UA_PADRAO = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"`, `CABECALHOS_REPASSADOS = ["Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag", "icy-name", "icy-br", "icy-genre", "icy-metaint"]`.
@@ -123,7 +123,7 @@ Not applicable — nenhum canal de notificação; recusas e falhas vão para o s
 
 - Latência acrescentada por salto: menos de 5 ms de CPU (cópia em blocos de 64 KiB).
 - Conexões simultâneas: no máximo 24; a 25ª recebe 503 em menos de 50 ms.
-- Tempo limite por salto: 30 s (cobre cabeçalho e corpo; é o que libera a vaga de cliente lento).
+- Tempo limite por salto: 30 s (cobre cabeçalho e corpo). Cliente local que para de ler segura a vaga até fechar: risco residual registrado em `THREAT_MODEL.md` T-08, adiado para S4.
 - Saltos de redirecionamento: no máximo 5.
 - Vazamento de memória: nenhum (corpo copiado em fluxo, nunca acumulado em memória nesta história).
 

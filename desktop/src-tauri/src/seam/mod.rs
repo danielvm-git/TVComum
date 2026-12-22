@@ -120,7 +120,16 @@ fn ipv6_publico(ip: Ipv6Addr) -> bool {
     let descarte = seg[0] == 0x0100 && seg[1] == 0 && seg[2] == 0 && seg[3] == 0; // 100::/64
     let teredo_benchmark = seg[0] == 0x2001 && seg[1] <= 0x01ff; // 2001::/23
     let seis_para_quatro = seg[0] == 0x2002; // 2002::/16 (embute IPv4)
-    !(unica_local || link_local || documentacao || descarte || teredo_benchmark || seis_para_quatro)
+    let documentacao_nova = seg[0] == 0x3fff && seg[1] <= 0x0fff; // 3fff::/20 (RFC 9637)
+    let nat64_local = seg[0] == 0x0064 && seg[1] == 0xff9b && seg[2] == 0x0001; // 64:ff9b:1::/48
+    !(unica_local
+        || link_local
+        || documentacao
+        || descarte
+        || teredo_benchmark
+        || seis_para_quatro
+        || documentacao_nova
+        || nat64_local)
 }
 
 /// Linha de log em JSON (uma linha) — `level`, `timestamp`, `message`, `evento`, `url`, `status`, `motivo`.
@@ -215,7 +224,7 @@ mod testes {
         }
         for ip in [
             "::1", "fc00::1", "fe80::1", "2001:db8::1", "100::1", "2001::1", "2001:2::1",
-            "2002:7f00:1::", "2002:c0a8:101::1",
+            "2002:7f00:1::", "2002:c0a8:101::1", "3fff::1", "64:ff9b:1::1",
         ] {
             assert!(!ip_publico(ip.parse().unwrap()), "{ip}");
         }

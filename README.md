@@ -65,7 +65,8 @@ A ponte não pede senha nem cadastro, mas não vira porta de entrada para a sua 
 
 Alvo novo, em construção (fatia S1): janela Tauri v2 com o mesmo front-end do Orsay e uma
 **ponte embutida em Rust** que busca listas e streams por loopback (`127.0.0.1:<porta>`),
-sem depender de CORS nem de `ponte.py`. Já funciona: Home com as listas do iptv-org vindas
+sem depender de CORS nem de `ponte.py`. A ponte do desktop recusa `Origin` fora das origens do
+app (e `Host` fora do loopback); pedido sem `Origin` é tratado como cliente local, igual a `ponte.py`. Já funciona: Home com as listas do iptv-org vindas
 pela ponte, navegação por teclado (setas, Enter, Esc, P, PageUp/PageDown, `` ` ``/G/Y/B, F/F11
 para tela cheia) e diagnóstico. Ainda não funciona nesta fatia: reprodução de TV e rádio (S2/S3),
 endurecimento completo da ponte e reescrita HLS (S4), empacotamento `.dmg`/`.msi` e CI de build (S5),

@@ -7,8 +7,8 @@ active_story: null
 updated: 2026-12-22
 
 project_cycle:
-  current_phase: 5        # VERIFY (1 discover, 2 elaborate, 3 plan, 4 build, 5 verify, 6 release)
-  completed_phases: [1, 2, 3, 4]
+  current_phase: 6        # RELEASE (1 discover, 2 elaborate, 3 plan, 4 build, 5 verify, 6 release)
+  completed_phases: [1, 2, 3, 4, 5]
 
 environment:
   os: macos
@@ -48,6 +48,15 @@ pre_code_gates:
     status: done
     artifact: .github/workflows/test-build-release.yml
     note: "só a suíte existente (lint+test); build/empacotamento e CD ficam em S5; wire-ci.sh desta cópia não tem --validate/--dry-run (validado YAML com python)"
+  verify-work:
+    status: done
+    artifact: specs/verifications/e01s0{1..4}-verify.yaml
+  audit-code:
+    status: done
+    artifact: specs/verifications/AUDIT-e01-s1.md
+  request-review:
+    status: done
+    artifact: "dupla-cega: REVIEW-e01-s1-A/B.md (rodada 1: FAIL 82/100) -> correções em 4c4ccbf e polimento -> REVIEW-e01-s1-A/B-r2.md (PASS 95 e 94, zero must-fix)"
   wire-observability:
     status: done
     artifact: "log JSON em desktop/src-tauri/src/seam/mod.rs (log_json) + AGENTS.md ## Observability (e01s02 tarefa 9)"
@@ -56,5 +65,5 @@ pre_code_gates:
     note: "precisa de specs/import-boundaries.json + scripts/check-import-boundaries.sh (agora o script existe; falta o JSON)"
 
 handoff:
-  next_skill: verify-work
-  context: "Fatia S1 (e01s01..e01s04) implementada e verde: clippy -D warnings ok, 24 testes Rust (4 unit + 20 integração), 17 checagens estáticas, 10 do smoke Playwright, rodar-todos.sh 0 falhas. Próximo: verify-work (UAT da S1). Achado para a S5: Local Network Access do Chromium bloqueia origem http://tauri.localhost -> 127.0.0.1 (WKWebView não aplica; verificar WebView2)."
+  next_skill: commit-message
+  context: "Fatia S1 verificada e revisada: verify-work com evidência nas 4 histórias, audit-code PASS, revisão dupla-cega PASS na rodada 2 (A 95/100, B 94/100, zero must-fix) depois de corrigir o bypass de proxy (M-01/MF-1) e os should-fix. Preflight: clippy limpo, 35 testes Rust, 17 estáticos, 10 do smoke, rodar-todos.sh 0 falhas. Falta abrir PR (release-branch) e, para S5, tratar Local Network Access no WebView2 (T-15)."

@@ -20,14 +20,14 @@ assinatura (S5), rotas do AcervoTV.
 
 | ID | Categoria | Cenário | Risco | Mitigação (onde) |
 |---|---|---|---|---|
-| T-01 | **SSRF** | `GET /p?u=http://192.168.0.1/` ou `http://169.254.169.254/latest/meta-data/` (metadata de nuvem), `http://100.64.0.1/` (CGNAT) para alcançar roteador, câmera, serviços locais | **Alto** | só IP público (`ip_publico` = `IpAddr::is_global`); 403 sem abrir conexão — e01s02 tarefa 3, `tests/seam.rs` `publico_*` |
+| T-01 | **SSRF** | `GET /p?u=http://192.168.0.1/` ou `http://169.254.169.254/latest/meta-data/` (metadata de nuvem), `http://100.64.0.1/` (CGNAT) para alcançar roteador, câmera, serviços locais | **Alto** | só IP público (`ip_publico`, mesma tabela de faixas de `global_ip` do `ponte.py`); 403 sem abrir conexão; `.no_proxy()` no cliente (proxy de ambiente não desvia a fixação) — e01s02 tarefa 3, `tests/seam.rs` `publico_*`, `tests/proxy.rs` |
 | T-02 | **DNS rebinding** | domínio resolve para IP público na checagem e privado na conexão (TOCTOU) | **Alto** | resolver uma vez, conferir **todos** os IPs retornados, conectar no IP conferido (`reqwest::ClientBuilder::resolve`), preservando o nome para SNI/certificado — e01s02 tarefa 3 |
 | T-03 | **Redirecionamento para dentro** | `302 Location: http://127.0.0.1:8080/admin`, `file:///etc/passwd`, esquema `ftp:` | **Alto** | revalidar cada salto (esquema + IP público), teto de 5 saltos, 303→GET sem `Range` — e01s02 tarefa 3 |
 | T-04 | **Uso cross-site do loopback** (CSRF/CORS) | site malicioso faz `fetch('http://127.0.0.1:PORT/p?u=…')` e lê a resposta | **Alto** | allowlist de `Origin` (3 origens do app) → 403 para qualquer outra; `Access-Control-Allow-Origin` só ecoa a origem do app com `Vary: Origin`; **nunca** `*`; `Sec-Fetch-Site` não é critério (o pedido legítimo do WebView é `cross-site`) — e01s02 tarefa 4 |
 | T-05 | **DNS rebinding de navegador / Host forjado** | página em `atacante.example` resolve para 127.0.0.1 e chama a porta com `Host: atacante.example` | **Médio** | `Host` precisa ser `127.0.0.1:<porta>`, `localhost:<porta>` ou `[::1]:<porta>`; senão 403 — e01s02 tarefa 4 |
 | T-06 | **Vazamento por erro/log** | 502 devolvendo "connection refused 10.0.0.5:80"; log com URL completa e token de query | **Médio** | corpo de erro fixo em texto puro ("a ponte não conseguiu buscar este endereço"); log só em stderr com URL truncada em 120 caracteres — e01s02 tarefa 5 |
 | T-07 | **Injeção de cabeçalho** | `ua`/`ref` vindos de `#EXTVLCOPT` de lista com `\r\n` quebra a requisição upstream (request smuggling/header injection) | **Médio** | rejeitar `ua`/`ref` com CR, LF ou NUL antes de montar o pedido; nunca refletir `ua`/`ref` no HTML da página — e01s02 tarefa 2 |
-| T-08 | **Exaustão de recursos** | 1000 conexões simultâneas a `/p` com upstream lento | **Médio** | semáforo de 24 permissões → 503 corpo vazio; timeouts 30 s/60 s; corpo em fluxo (sem buffer) — e01s02 tarefa 5 |
+| T-08 | **Exaustão de recursos** | 1000 conexões simultâneas a `/p` com upstream lento | **Médio** | semáforo de 24 permissões → 503 corpo vazio; prazo de 30 s por salto; corpo em fluxo (sem buffer) — e01s02 tarefa 5 |
 | T-09 | **TLS fraco / bypass de certificado** | certificado inválido aceito porque o IP virou o nome do host | **Médio** | rustls com validação pelo nome original (SNI) via `resolve`; nunca `danger_accept_invalid_certs` |
 | T-10 | **Injeção no script de inicialização** | `window.__TVCOMUM_PONTE__` interpolado em JS | **Baixo** | formato fixo `http://127.0.0.1:<u16>`; nenhum texto externo entra no script — e01s02 tarefa 7 |
 | T-11 | **Cadeia de suprimentos do front-end** | `hls.min.js` de origem duvidosa; script remoto no `index.html` | **Baixo** | vendorizado de `tizen/js/vendor/` com `hls.LICENSE`; `index.html` sem script remoto; guarda de igualdade byte a byte — e01s03 |
@@ -61,6 +61,10 @@ e01s02; o que sobra é Ausência de autenticação no loopback, compensada por O
   valendo, mas pode consumir vagas do semáforo (até o prazo de 30 s do upstream) e usar a ponte
   como retransmissor de URL pública a partir do IP do usuário. Explorabilidade baixa: a porta é
   efêmera e não é anunciada fora do processo (revisão B, C-04).
+- **Cliente local lento (T-08)**: um cliente local que abre `/p` e para de ler segura a vaga do
+  semáforo até fechar a conexão (o prazo de 30 s do upstream só é observado enquanto o corpo é
+  votado — medido pelos revisores). É DoS local de baixo impacto (qualquer processo local já
+  alcança a porta) e fica para o endurecimento da S4.
 - **Proxy do ambiente**: `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` eram usados pelo `reqwest` e
   anulavam a fixação de IP (revisões A/B, must-fix M-01/MF-1). Corrigido com `.no_proxy()` em
   `cliente_fixado` e coberto por `desktop/src-tauri/tests/proxy.rs`.

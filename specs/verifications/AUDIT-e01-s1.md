@@ -59,7 +59,7 @@ Alvo: `desktop/` (Rust + Tauri + cópia do front-end), `tests/test_desktop*.py`,
 
 - [x] Cada função nova tem cobertura: `ip_publico`, `host_local`, `origem_do_app`, `linha_json`,
       `cabecalho_seguro`, `conferir_enderecos`, `seguinte`/`pedido_do_salto`/`destino` (via integração
-      e unitários), `montar`/`corpo_de`/`despachar` (integração `tests/seam.rs`, 20 casos).
+      e unitários), `montar`/`corpo_de`/`despachar` (integração `tests/seam.rs` 25 casos + `tests/proxy.rs` 1).
 - [x] Regressão do bug de macOS coberta pelo próprio `tests/test_ponte.py`.
 - [x] Testes de comportamento por interface pública (`iniciar()`, HTTP cru, `python3 tests/test_desktop*.py`).
 - [x] F.I.R.S.T: sem rede externa (stubs em loopback), independentes entre si (o teste de limite usa

@@ -78,6 +78,7 @@ jobs:
           base=$(cat /tmp/ponte.txt)
           code=$(curl -s -o /dev/null -w '%{http_code}' "$base/p?u=http%3A%2F%2F192.168.0.1%2F")
           test "$code" = "403"
+          test "$(strings desktop/src-tauri/target/release/tvcomum-ponte | grep -c TVCOMUM_PONTE_TEST || true)" = "0"
       - name: Smoke do desktop (Playwright + ponte Rust)
         run: |
           CHROME=$(command -v google-chrome || command -v google-chrome-stable) python3 tests/test_desktop.py

@@ -220,11 +220,17 @@ fn cors_host_ausente_ou_duplicado_recusado() {
     let ctx = ctx();
     let url = up(ctx, "/ok");
     let caminho = format!("/p?u={}", enc(&url));
-    assert_eq!(pedir("GET", &ctx.base, &caminho, &[("Host", "")]).status, 403);
-    assert_eq!(pedir("GET", &ctx.base, "/p", &[]).status, 403);
     let host = ctx.base.trim_start_matches("http://").to_string();
     let r = pedir("GET", &ctx.base, &caminho, &[("Host", &host), ("Host", "atacante.example")]);
     assert_eq!(r.status, 403, "Host duplicado deveria ser recusado");
+    // sem Host nenhum (TCP cru, como um cliente HTTP/1.0): fail-closed
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(&host).unwrap();
+    let req = format!("GET {caminho} HTTP/1.0\r\n\r\n");
+    s.write_all(req.as_bytes()).unwrap();
+    let mut resposta = String::new();
+    let _ = s.read_to_string(&mut resposta);
+    assert!(resposta.starts_with("HTTP/1.1 403") || resposta.starts_with("HTTP/1.0 403"), "{resposta}");
 }
 
 // scenario: SC-e01s02-P0-05
