@@ -1,0 +1,31 @@
+# Scope for the TVComum desktop target (Option B: own Tauri v2 project).
+# Accepted 2026-12-22. See specs/PLAN-AUDIT_LATEST.md for the audit.
+target: desktop
+os_order: [macos, windows, linux]
+in_scope:
+  - "desktop/ module: Tauri v2 project, Rust network seam, front-end copied from orsay/TVComum + overlay"
+  - "Overlay: hls.min.js, desktop key map, trimmed index.html without Samsung tags"
+  - "Playback: HLS (hls.js + native WebKit HLS) and non-HLS streams, Referer/User-Agent-gated sources, plain http streams"
+  - "TV and radio parity with Orsay: lists, filters, favourites, recents, failure window / fora do ar rules, diagnostics"
+  - "Linux target delivered after macOS and Windows"
+  - "CI on GitHub Actions: macOS + Windows matrix, Linux added last"
+out_of_scope:
+  - "Code signing and notarization (unsigned personal builds)"
+  - "Auto-update"
+  - "System tray"
+  - "Closed caption UI / modo legendas in desktop v1 (hls.js ships, CC stays follow-up)"
+  - "Changes to tizen/ and orsay/ targets"
+  - "Shared-core extraction across targets (follow-up ADR)"
+slices:
+  - id: S1
+    title: "Desktop shell opens Home; lists fetched through the Rust seam; keyboard nav + diagnostics"
+  - id: S2
+    title: "Live TV playback: hls.js + native HLS + non-HLS, header injection, http streams; zap, favourite, recent"
+  - id: S3
+    title: "Radio playback + search/filters through the same seam"
+  - id: S4
+    title: "Network seam hardening (ponte.py invariants) + failure/fora do ar rules"
+  - id: S5
+    title: "Windows build + CI matrix (macOS .app/.dmg, Windows .msi), manual smoke"
+  - id: S6
+    title: "Linux build attempt (WebKitGTK + hls.js) — best effort, documented"

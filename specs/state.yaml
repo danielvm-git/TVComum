@@ -1,0 +1,10 @@
+project: TVComum
+bigpowers_version: 2.96.3
+workflow_mode: solo-git
+active_flow: null
+active_epic: null
+active_story: null
+updated: 2026-12-22
+handoff:
+  next_skill: survey-context
+  context: "Desktop target (Option B): fork danielvm-git/TVComum, Tauri v2 shell, third-copy front-end, macOS then Windows then Linux. Plan audit READY for S1. Conventions seeded (Agentic STE PASS), domain model + ADR-0001 (embedded loopback Ponte) recorded, player engine + failure parity decided. Scheduled: CI (wire-ci) with S5, deepen-architecture after import-boundaries scaffold."
