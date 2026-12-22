@@ -43,6 +43,16 @@ Stack: vanilla ES5 HTML/CSS/JS front-end. Rust + Tauri v2 desktop shell. Python 
 | Preflight | `cargo check && cargo clippy && cargo test && sh tests/rodar-todos.sh` (S1) |
 | CI | `gh pr checks` (when a PR is open) |
 
+## Observability
+
+| What | Command |
+|------|---------|
+| Saúde da ponte | `curl -s http://127.0.0.1:<porta>/` → "Ponte do desktop no ar." |
+| Porta da ponte (headless) | `cargo run -q --manifest-path desktop/src-tauri/Cargo.toml --bin tvcomum-ponte -- --imprimir` |
+| Log da ponte | linhas JSON em stderr do app (`level`, `timestamp`, `evento`, `url` truncada em 120, `status`, `motivo`) |
+| Diagnóstico no app | tecla `` ` `` (vermelha) abre o painel `#diag` com versão, ponte, janela e últimas teclas |
+| Testes | `sh tests/rodar-todos.sh` · `python3 tests/test_desktop_copy.py` · `CHROME=… python3 tests/test_desktop.py` |
+
 ## Test
 
 Run `CHROME=/path/to/chrome sh tests/rodar-todos.sh` for existing targets.

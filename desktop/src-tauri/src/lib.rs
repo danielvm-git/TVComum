@@ -1,14 +1,18 @@
-//! TVComum desktop — casca Tauri v2 (fatia S1, história e01s01).
+//! TVComum desktop — casca Tauri v2 + ponte loopback (fatia S1).
+pub mod seam;
+
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
-/// Abre a janela principal do TVComum (1280x720, título "TVComum").
+/// Sobe a ponte em 127.0.0.1:<porta efêmera> e abre a janela principal injetando o endereço.
 pub fn executar() {
+    let ponte = seam::iniciar().expect("não consegui subir a ponte loopback");
+    let script = format!("window.__TVCOMUM_PONTE__ = '{}';", ponte.base);
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("TVComum")
                 .inner_size(1280.0, 720.0)
-                .initialization_script("")
+                .initialization_script(script.clone())
                 .build()?;
             Ok(())
         })

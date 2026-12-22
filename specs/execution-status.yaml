@@ -4,7 +4,7 @@
 development_status:
   e01: in_progress
   e01s01: done
-  e01s02: todo
+  e01s02: done
   e01s03: todo
   e01s04: todo
 stories:
@@ -15,7 +15,7 @@ stories:
     bcps: 11
   - id: e01s02
     title: 'Seam Rust — Ponte loopback /p'
-    status: todo
+    status: done
     risk: P0
     bcps: 36
   - id: e01s03
