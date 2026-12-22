@@ -3,12 +3,12 @@ bigpowers_version: 2.96.3
 workflow_mode: solo-git
 active_flow: build
 active_epic: e01-casca-desktop
-active_story: e01s01
+active_story: null
 updated: 2026-12-22
 
 project_cycle:
-  current_phase: 4        # BUILD (1 discover, 2 elaborate, 3 plan, 4 build, 5 verify, 6 release)
-  completed_phases: [1, 2, 3]
+  current_phase: 5        # VERIFY (1 discover, 2 elaborate, 3 plan, 4 build, 5 verify, 6 release)
+  completed_phases: [1, 2, 3, 4]
 
 environment:
   os: macos
@@ -49,12 +49,12 @@ pre_code_gates:
     artifact: .github/workflows/test-build-release.yml
     note: "só a suíte existente (lint+test); build/empacotamento e CD ficam em S5; wire-ci.sh desta cópia não tem --validate/--dry-run (validado YAML com python)"
   wire-observability:
-    status: scheduled
-    note: "escreve código (log JSON + scripts + seção Observability): rodar depois da e01s02, com tasks no capsule"
+    status: done
+    artifact: "log JSON em desktop/src-tauri/src/seam/mod.rs (log_json) + AGENTS.md ## Observability (e01s02 tarefa 9)"
   deepen-architecture:
     status: deferred
     note: "precisa de specs/import-boundaries.json + scripts/check-import-boundaries.sh (agora o script existe; falta o JSON)"
 
 handoff:
-  next_skill: develop-tdd
-  context: "S1 planejada e todos os gates de pré-código fechados (Fase 0 ambiente, Fase 1 definições/security/impact/tests, Fase 2 CI). Começar por e01s01 com develop-tdd. Ver specs/epics/e01-casca-desktop/, specs/tech-architecture/e01-TEST_PLAN_LATEST.md (SC-*), specs/security/epics/e01/THREAT_MODEL.md."
+  next_skill: verify-work
+  context: "Fatia S1 (e01s01..e01s04) implementada e verde: clippy -D warnings ok, 24 testes Rust (4 unit + 20 integração), 17 checagens estáticas, 10 do smoke Playwright, rodar-todos.sh 0 falhas. Próximo: verify-work (UAT da S1). Achado para a S5: Local Network Access do Chromium bloqueia origem http://tauri.localhost -> 127.0.0.1 (WKWebView não aplica; verificar WebView2)."
