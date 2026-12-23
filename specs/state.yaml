@@ -69,9 +69,19 @@ pre_code_gates:
     note: precisa de specs/import-boundaries.json + scripts/check-import-boundaries.sh (agora o script existe; falta o JSON)
 handoff:
   next_skill: release-branch
-  context: 'S1 (e01) implementada, verificada e revisada; PR #1 aberta no fork (danielvm-git/TVComum main <- feat/desktop) com CI verde. BUG-001..004
-    corrigidos e no mesmo PR. Falta mergear a PR; fatias S2-S5 entregues no branch claude/project-thread-a1qcbr (e02-e04 done; e05 in_progress: falta .dmg do macOS, BUG-006); S6 (Linux) ainda sem capsule.'
+  context: 'S2–S5 consolidadas no PR #4 (branch fix/s2-s5-review): merge do branch do PR #5 (10d4b55) + fix de CI (concurrency, apt com timeout,
+    needs no package). Revisão dupla-cega PASS na rodada 3 (A 94, B 96, zero must-fix); CI verde em ~5 min (run 51364474684). Falta mergear o
+    PR #4 e abrir a S6 (Linux) — sem epic ainda.'
 bug_cycle: null
-
 notes:
-  spec_format_e02_e05: "specs das fatias S2–S5 em formato compacto (contexto/valor/requisitos/AC), aceitas como exceção; a e01 segue o countable-story-format completo"
+  spec_format_e02_e05: specs das fatias S2–S5 em formato compacto (contexto/valor/requisitos/AC), aceitas como exceção; a e01 segue o countable-story-format
+    completo
+review_gate:
+  skill: request-review
+  method: dupla-cega AND gate (2 revisores, contextos limpos)
+  epic: e02–e05
+  round: 3
+  verdict: PASS
+  reports:
+  - specs/verifications/REVIEW-S2-S5-A-r3.md
+  - specs/verifications/REVIEW-S2-S5-B-r3.md
