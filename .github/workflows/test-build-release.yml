@@ -130,6 +130,8 @@ jobs:
           PYTHONUTF8: '1'
         run: |
           pip install -r requirements.txt
+          # recompila só o app, com a porta de depuração; os instaladores já foram enviados acima
+          pnpm --dir desktop build --no-bundle --features smoke-cdp
           python tests/test_webview2.py desktop/src-tauri/target/release/tvcomum-desktop.exe
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Windows'

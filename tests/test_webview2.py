@@ -1,6 +1,7 @@
 """Smoke da janela real no Windows (e05): abre o app empacotado e confere os canais na Home.
 
-Liga a porta de depuração do WebView2 e conversa com ele pelo CDP. Precisa de internet (listas reais).
+Pede um binário compilado com a feature `smoke-cdp`, que abre a porta de depuração do WebView2
+(o wry passa os próprios argumentos e a variável de ambiente e o registro não têm efeito). Precisa de internet (listas reais).
 
 Rode (Windows):  python tests/test_webview2.py caminho\\para\\tvcomum-desktop.exe
 """
@@ -9,21 +10,14 @@ import subprocess
 import sys
 import tempfile
 import time
-import winreg
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _check import check, finish
 from playwright.sync_api import sync_playwright
 
 exe = os.path.abspath(sys.argv[1])
-# O wry passa os próprios argumentos ao WebView2 e a variável de ambiente é ignorada; a política no
-# registro do usuário é a outra forma documentada de acrescentar argumentos sem mudar o app.
-CHAVE = r'Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-with winreg.CreateKey(winreg.HKEY_CURRENT_USER, CHAVE) as k:
-    winreg.SetValueEx(k, os.path.basename(exe), 0, winreg.REG_SZ, '--remote-debugging-port=9222')
 # pasta de dados própria: o Chromium recente ignora a porta de depuração na pasta padrão
-app = subprocess.Popen([exe], env=dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9222',
-                                       WEBVIEW2_USER_DATA_FOLDER=tempfile.mkdtemp()))
+app = subprocess.Popen([exe], env=dict(os.environ, WEBVIEW2_USER_DATA_FOLDER=tempfile.mkdtemp()))
 
 
 def processos():

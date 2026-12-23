@@ -11,12 +11,18 @@ pub fn executar() {
     let script = format!("window.__TVCOMUM_PONTE__ = '{}';", ponte.base);
     tauri::Builder::default()
         .setup(move |app| {
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let janela = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("TVComum")
                 .inner_size(1280.0, 720.0)
                 .background_color(Color(0, 0, 0, 255))
-                .initialization_script(script.clone())
-                .build()?;
+                .initialization_script(script.clone());
+            // os dois primeiros argumentos repetem o padrão do wry, que esta chamada substitui
+            #[cfg(all(windows, feature = "smoke-cdp"))]
+            let janela = janela.additional_browser_args(
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+                 --autoplay-policy=no-user-gesture-required --remote-debugging-port=9222",
+            );
+            janela.build()?;
             Ok(())
         })
         .run(tauri::generate_context!())
