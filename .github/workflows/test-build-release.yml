@@ -92,8 +92,10 @@ jobs:
           CHROME=$(command -v google-chrome || command -v google-chrome-stable) python3 tests/test_desktop_play.py
 
   package:
+    # os instaladores são o passo caro: só começam com os testes verdes, e uma plataforma que falha cancela a outra
+    needs: [test, desktop]
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           # os runners arm64 do macOS não eram atribuídos (BUG-006): compila num Intel para arm64
