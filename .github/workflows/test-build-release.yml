@@ -107,6 +107,8 @@ jobs:
     # O macOS não entra nesta matriz: o runner macOS não é atribuído nesta conta (BUG-006) e o
     # job ficava 15 min na fila e era cancelado, derrubando o run. Ligue o job de baixo com
     #   gh variable set MACOS_CI --body 1
+    # instaladores são o passo caro: só começam com os testes verdes
+    needs: [test, desktop]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
@@ -151,6 +153,7 @@ jobs:
   package-macos:
     # Desligado por padrão: ver BUG-006 (o runner macOS não é atribuído nesta conta).
     if: vars.MACOS_CI == '1'
+    needs: [test, desktop]
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
