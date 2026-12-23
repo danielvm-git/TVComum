@@ -86,7 +86,8 @@ fn espera_status(base: &str, caminho: &str, alvo: u16, limite: Duration) -> bool
 fn cliente_parado_libera_a_vaga() {
     let _guard = vez();
     let ctx = common::ctx();
-    let base = ponte_com_prazo(Duration::from_millis(500));
+    // o prazo precisa cobrir a abertura dos 24 pedidos: senão a primeira vaga volta antes do 503
+    let base = ponte_com_prazo(Duration::from_secs(3));
     let alvo = common::enc(&common::up(ctx, "/sem_fim"));
     let parados = ocupar_vagas(&base, &format!("/p?u={alvo}"));
     let novo = format!("/p?u={}", common::enc(&common::up(ctx, "/ok")));
