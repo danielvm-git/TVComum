@@ -36,7 +36,9 @@ try:
                 break
             except Exception:
                 time.sleep(1)
-        check('o WebView2 aceitou a conexão de depuração', br is not None, '' if br else processos())
+        if br is None:
+            print(processos(), flush=True)
+        check('o WebView2 aceitou a conexão de depuração', br is not None)
         if br is not None:
             pg = br.contexts[0].pages[0]
             avisos = []
