@@ -60,12 +60,19 @@
     });
     h.loadSource(u); h.attachMedia(el); el._hls = h;
   }
+  // Mídia http:// também passa pela ponte: o app só manda https, HLS e fontes com ua/referer (e02).
+  function pelaPonte(u) {
+    var base = window.__TVCOMUM_PONTE__;
+    if (!base || !/^https?:/i.test(u) || u.indexOf(base + '/') === 0) { return u; }
+    return base + '/p?u=' + encodeURIComponent(u);
+  }
   if (window.HTMLMediaElement && window.HTMLMediaElement.prototype) {
     var origLoad = window.HTMLMediaElement.prototype.load;
     window.HTMLMediaElement.prototype.load = function () {
       soltarHls(this);
       var u = this.getAttribute('src') || '';
       if (window.Hls && window.Hls.isSupported() && ehHls(u)) { anexarHls(this, u); return; }
+      if (pelaPonte(u) !== u) { this.setAttribute('src', pelaPonte(u)); }
       return origLoad.call(this);
     };
   }
