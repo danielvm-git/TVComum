@@ -5,11 +5,13 @@ Pede um binário compilado com a feature `smoke-cdp`, que abre a porta de depura
 
 Rode (Windows):  python tests/test_webview2.py caminho\\para\\tvcomum-desktop.exe
 """
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _check import check, finish
@@ -30,14 +32,23 @@ def processos():
 try:
     with sync_playwright() as pw:
         br = None
-        for _ in range(60):
+        alvos = []
+        for _ in range(90):
+            # só conecta quando a janela já é um alvo de depuração: conectar antes pode não vê-la
+            try:
+                alvos = json.load(urllib.request.urlopen('http://127.0.0.1:9222/json/list', timeout=5))
+            except Exception:
+                alvos = []
+            if not any(a.get('type') == 'page' and 'tauri.localhost' in a.get('url', '') for a in alvos):
+                time.sleep(1)
+                continue
             try:
                 br = pw.chromium.connect_over_cdp('http://127.0.0.1:9222')
                 break
             except Exception:
                 time.sleep(1)
         if br is None:
-            print(processos(), flush=True)
+            print(processos(), 'alvos=%s' % [(a.get('type'), a.get('url')) for a in alvos], flush=True)
         check('o WebView2 aceitou a conexão de depuração', br is not None)
         if br is not None:
             # a porta abre antes de a janela existir: espera a página aparecer
