@@ -40,7 +40,16 @@ try:
             print(processos(), flush=True)
         check('o WebView2 aceitou a conexão de depuração', br is not None)
         if br is not None:
-            pg = br.contexts[0].pages[0]
+            # a porta abre antes de a janela existir: espera a página aparecer
+            pg = None
+            for _ in range(60):
+                paginas = [p for c in br.contexts for p in c.pages if p.url.startswith(('http://tauri.', 'https://tauri.'))]
+                if paginas:
+                    pg = paginas[0]
+                    break
+                time.sleep(1)
+            check('a janela do app apareceu', pg is not None, [p.url for c in br.contexts for p in c.pages])
+        if br is not None and pg is not None:
             avisos = []
             pg.on('console', lambda m: avisos.append(m.text))
             try:
