@@ -1,0 +1,5 @@
+story_id: e05s01
+result: partial
+verified_at: '2026-12-23'
+manual_uat: pendente
+evidence: 'CI do commit 4fb452f: package (windows-latest) verde com smoke do WebView2; package (macos-15) ainda sem runner (BUG-006)'

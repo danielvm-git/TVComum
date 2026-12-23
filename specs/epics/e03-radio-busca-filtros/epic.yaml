@@ -1,11 +1,11 @@
 id: e03
 title: 'Rádio, busca e filtros no desktop (S3)'
 total_bcps: 5
-status: todo
+status: done
 stories:
 - id: e03s01
   title: 'Rádio, busca e filtros no desktop'
   bcps: 5
-  status: todo
+  status: done
   spec: e03s01-radio-busca-filtros.md
   tasks: e03s01-tasks.yaml

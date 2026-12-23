@@ -1,0 +1,5 @@
+story_id: e02s01
+result: pass
+verified_at: '2026-12-23'
+manual_uat: pendente
+evidence: 'tests/test_desktop_play.py (10/10); vermelho antes em 88ddecf (mídia http fora da ponte)'

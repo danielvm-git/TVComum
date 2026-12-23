@@ -20,7 +20,7 @@ epics:
     slug: e02-tv-ao-vivo
     slice: S2
     title: "TV ao vivo no desktop"
-    status: todo
+    status: done
     total_stories: 1
     total_bcps: 8
     capsule: specs/epics/e02-tv-ao-vivo/
@@ -29,7 +29,7 @@ epics:
     slug: e03-radio-busca-filtros
     slice: S3
     title: "Rádio, busca e filtros"
-    status: todo
+    status: done
     total_stories: 1
     total_bcps: 5
     capsule: specs/epics/e03-radio-busca-filtros/
@@ -38,7 +38,7 @@ epics:
     slug: e04-ponte-robusta
     slice: S4
     title: "Endurecimento da Ponte e fora do ar"
-    status: todo
+    status: done
     total_stories: 1
     total_bcps: 8
     capsule: specs/epics/e04-ponte-robusta/
@@ -47,7 +47,7 @@ epics:
     slug: e05-windows-ci
     slice: S5
     title: "Build do Windows e matriz de CI"
-    status: todo
+    status: in_progress
     total_stories: 1
     total_bcps: 8
     capsule: specs/epics/e05-windows-ci/

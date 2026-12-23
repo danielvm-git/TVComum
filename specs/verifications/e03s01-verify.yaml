@@ -1,0 +1,5 @@
+story_id: e03s01
+result: pass
+verified_at: '2026-12-23'
+manual_uat: pendente
+evidence: 'tests/test_desktop_play.py (10/10)'

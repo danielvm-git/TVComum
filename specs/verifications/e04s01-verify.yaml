@@ -1,0 +1,5 @@
+story_id: e04s01
+result: pass
+verified_at: '2026-12-23'
+manual_uat: pendente
+evidence: 'cargo test (41, inclui tests/vagas.rs); vermelho antes em ba2c027'
