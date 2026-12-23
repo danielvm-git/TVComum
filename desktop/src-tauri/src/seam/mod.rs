@@ -21,7 +21,9 @@ pub const ORIGENS_DO_APP: [&str; 3] = [
 
 pub const MAX_CONEXOES: usize = 24;
 pub const MAX_SALTOS: usize = 5;
-/// Prazo total de cada salto (cobre cabeçalho e corpo): limita também o cliente lento.
+/// Tempo sem o cliente ler nada até a ponte desistir e liberar a vaga (T-08).
+pub const PRAZO_CLIENTE: std::time::Duration = std::time::Duration::from_secs(60);
+/// Prazo para conectar e para cada leitura do upstream.
 pub const TIMEOUT_UPSTREAM: u64 = 30;
 pub const UA_PADRAO: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
 

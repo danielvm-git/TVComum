@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::extract::{Query, State};
@@ -10,11 +11,11 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
 use futures_util::{stream, StreamExt};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 
 use crate::seam::fetch::{self, Busca, Falha};
 use crate::seam::hls::{self, Extras};
-use crate::seam::{cors, host_local, log_json, MAX_CONEXOES};
+use crate::seam::{cors, host_local, log_json, MAX_CONEXOES, PRAZO_CLIENTE};
 
 /// Cabeçalhos de CORS já validados pela allowlist do app.
 type Cors = Vec<(&'static str, String)>;
@@ -28,16 +29,28 @@ struct Cliente {
 #[derive(Clone)]
 struct Estado {
     vagas: Arc<Semaphore>,
+    prazo: Duration,
+}
+
+/// Vaga ocupada por um pedido: volta ao semáforo quando o valor é descartado.
+struct Vaga {
+    _permissao: OwnedSemaphorePermit,
+    prazo: Duration,
 }
 
 /// Roteador da ponte pronto para `axum::serve`.
 pub fn aplicacao() -> Router {
+    aplicacao_com_prazo(PRAZO_CLIENTE)
+}
+
+/// Como `aplicacao`, com o prazo do cliente parado escolhido (usado nos testes).
+pub fn aplicacao_com_prazo(prazo: Duration) -> Router {
     Router::new()
         .route("/", get(raiz))
         .route("/p", get(ponte).options(preflight))
         .method_not_allowed_fallback(metodo_nao_permitido)
         .fallback(nao_encontrado)
-        .with_state(Estado { vagas: Arc::new(Semaphore::new(MAX_CONEXOES)) })
+        .with_state(Estado { vagas: Arc::new(Semaphore::new(MAX_CONEXOES)), prazo })
 }
 
 async fn raiz(cabecalhos: HeaderMap) -> Response {
@@ -127,9 +140,9 @@ fn conferir_cliente(cabecalhos: &HeaderMap) -> Option<Cliente> {
 }
 
 /// Pega uma das 24 vagas; sem vaga, loga e devolve `None` (o chamador responde 503).
-fn pegar_vaga(estado: &Estado) -> Option<OwnedSemaphorePermit> {
+fn pegar_vaga(estado: &Estado) -> Option<Vaga> {
     match estado.vagas.clone().try_acquire_owned() {
-        Ok(v) => Some(v),
+        Ok(v) => Some(Vaga { _permissao: v, prazo: estado.prazo }),
         Err(_) => {
             log_json("warn", "limite", "", Some(503), "conexoes");
             None
@@ -158,7 +171,7 @@ async fn despachar(
     range: Option<String>,
     dica: bool,
     cli: Cliente,
-    vaga: OwnedSemaphorePermit,
+    vaga: Vaga,
 ) -> Response {
     let url_log = busca.url.clone();
     let extras = Extras { ua: busca.ua.clone(), referencia: busca.referencia.clone() };
@@ -182,7 +195,7 @@ async fn entregar(
     dica: bool,
     extras: &Extras,
     cli: Cliente,
-    vaga: OwnedSemaphorePermit,
+    vaga: Vaga,
 ) -> Response {
     let talvez = r.status == 200 && !eh_head && (dica || hls::tipo_mpegurl(&r.cabecalhos));
     if !talvez {
@@ -195,7 +208,7 @@ async fn entregar_ou_reescrever(
     r: fetch::Resposta,
     extras: &Extras,
     cli: Cliente,
-    vaga: OwnedSemaphorePermit,
+    vaga: Vaga,
 ) -> Response {
     let fetch::Resposta { status, cabecalhos, corpo, sem_tamanho, url_final } = r;
     let mut fluxo = corpo.bytes_stream();
@@ -230,30 +243,42 @@ fn resposta_hls(corpo: String, cab_cors: Cors) -> Response {
 }
 
 /// Corpo da resposta: vazio no HEAD, senão o prefixo já lido seguido do resto do upstream.
-fn corpo_de(prefixo: Vec<u8>, corpo: reqwest::Response, eh_head: bool, vaga: OwnedSemaphorePermit) -> Body {
+fn corpo_de(prefixo: Vec<u8>, corpo: reqwest::Response, eh_head: bool, vaga: Vaga) -> Body {
     if eh_head {
         return Body::empty();
     }
     Body::from_stream(combinar_fluxo(prefixo, corpo.bytes_stream(), vaga))
 }
 
+/// Passa o fluxo adiante por uma tarefa própria, que segura a vaga. Se o cliente fechar, ou ficar
+/// `prazo` sem ler, a tarefa termina e a vaga volta (T-08).
 fn combinar_fluxo<S>(
     prefixo: Vec<u8>,
     fluxo: S,
-    vaga: OwnedSemaphorePermit,
+    vaga: Vaga,
 ) -> impl futures_util::Stream<Item = Result<axum::body::Bytes, std::io::Error>>
 where
     S: futures_util::Stream<Item = Result<axum::body::Bytes, reqwest::Error>> + Send + 'static,
 {
-    let inicio = if prefixo.is_empty() {
-        Vec::new()
-    } else {
-        vec![Ok(axum::body::Bytes::from(prefixo))]
-    };
-    stream::iter(inicio).chain(fluxo.map(move |pedaco| {
-        let _ = &vaga;
-        pedaco.map_err(std::io::Error::other)
-    }))
+    let (envio, recebe) = mpsc::channel(4);
+    let inicio = (!prefixo.is_empty()).then(|| Ok(axum::body::Bytes::from(prefixo)));
+    tokio::spawn(async move {
+        // move a vaga inteira para a tarefa (a captura por campo levaria só o prazo)
+        let vaga = vaga;
+        let fluxo = stream::iter(inicio).chain(fluxo.map(|r| r.map_err(std::io::Error::other)));
+        let mut fluxo = std::pin::pin!(fluxo);
+        loop {
+            let pedaco = tokio::select! {
+                p = fluxo.next() => p,
+                _ = envio.closed() => None,
+            };
+            let Some(pedaco) = pedaco else { break };
+            if envio.send_timeout(pedaco, vaga.prazo).await.is_err() {
+                break;
+            }
+        }
+    });
+    stream::unfold(recebe, |mut r| async move { r.recv().await.map(|p| (p, r)) })
 }
 
 fn montar(status_u16: u16, cabecalhos: &[(String, String)], sem_tamanho: bool, corpo: Body, cab_cors: Cors) -> Response {

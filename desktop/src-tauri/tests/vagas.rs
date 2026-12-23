@@ -40,7 +40,8 @@ fn cliente_parado_libera_a_vaga() {
         .collect();
     std::thread::sleep(Duration::from_millis(300));
     let novo = || common::pedir("GET", &base, &format!("/p?u={}", common::enc(&common::up(ctx, "/ok"))), &[]);
-    assert_eq!(novo().status, 503, "as vagas deveriam estar todas ocupadas");
+    let r = novo();
+    assert_eq!(r.status, 503, "as vagas deveriam estar todas ocupadas: {} {}", r.cabecalhos, r.corpo.len());
     std::thread::sleep(Duration::from_secs(4));
     assert_eq!(novo().status, 200, "a vaga do cliente parado não foi liberada");
     drop(parados);
