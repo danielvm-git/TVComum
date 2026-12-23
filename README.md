@@ -63,14 +63,17 @@ A ponte não pede senha nem cadastro, mas não vira porta de entrada para a sua 
 
 ## Desktop (macOS, Windows e Linux)
 
-Alvo novo, em construção (fatia S1): janela Tauri v2 com o mesmo front-end do Orsay e uma
+Janela Tauri v2 com o mesmo front-end do Orsay e uma
 **ponte embutida em Rust** que busca listas e streams por loopback (`127.0.0.1:<porta>`),
 sem depender de CORS nem de `ponte.py`. A ponte do desktop recusa `Origin` fora das origens do
-app (e `Host` fora do loopback); pedido sem `Origin` é tratado como cliente local, igual a `ponte.py`. Já funciona: Home com as listas do iptv-org vindas
-pela ponte, navegação por teclado (setas, Enter, Esc, P, PageUp/PageDown, `` ` ``/G/Y/B, F/F11
-para tela cheia) e diagnóstico. Ainda não funciona nesta fatia: reprodução de TV e rádio (S2/S3),
-endurecimento completo da ponte e reescrita HLS (S4), empacotamento `.dmg`/`.msi` e CI de build (S5),
-Linux (S6). Build v1 sai **sem assinatura**.
+app (e `Host` fora do loopback); pedido sem `Origin` é tratado como cliente local, igual a `ponte.py`.
+Funciona: Home, listas, busca, filtros, TV e rádio pela ponte (inclusive fontes `http://`), favoritos,
+recentes, canais fora do ar, diagnóstico e teclado (setas, Enter, Esc, P, PageUp/PageDown,
+`` ` ``/G/Y/B, F/F11 para tela cheia).
+
+Limites: não há closed caption; MPEG-TS puro (fora de HLS) e rádios que respondem `ICY 200 OK`
+não tocam; Linux ainda não foi tentado. Os instaladores saem do CI (job `package`), **sem
+assinatura**: o macOS e o Windows avisam antes de abrir.
 
 ```sh
 # ambiente de teste (uma vez): venv com Playwright; o navegador vem de CHROME=
@@ -80,11 +83,12 @@ export PATH="$PWD/.venv/bin:$PATH"
 
 pnpm --dir desktop install          # CLI do Tauri
 pnpm --dir desktop dev              # abre a janela (dev)
-pnpm --dir desktop build            # gera o pacote (S5)
+pnpm --dir desktop build            # gera o instalador
 
 # testes do desktop
 python3 tests/test_desktop_copy.py                       # guarda estática das cópias/overlay
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" python3 tests/test_desktop.py
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" python3 tests/test_desktop_play.py
 cargo test --manifest-path desktop/src-tauri/Cargo.toml  # seam Rust (unitários + integração)
 cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
 
