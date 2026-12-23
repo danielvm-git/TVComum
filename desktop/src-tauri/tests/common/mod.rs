@@ -92,6 +92,12 @@ async fn sem_tamanho() -> Response {
     r
 }
 
+/// Fluxo que nunca termina, como um canal ao vivo.
+async fn sem_fim() -> Response {
+    let fluxo = futures_util::stream::repeat_with(|| Ok::<_, std::io::Error>("x".repeat(64 * 1024)));
+    Response::new(Body::from_stream(fluxo))
+}
+
 async fn lento() -> Response {
     tokio::time::sleep(Duration::from_millis(900)).await;
     resposta(StatusCode::OK, "devagar".into(), "text/plain")
@@ -155,6 +161,7 @@ fn subir_stub(ip: IpAddr) -> u16 {
                 }))
                 .route("/sem_tamanho", get(sem_tamanho))
                 .route("/lento", get(lento))
+                .route("/sem_fim", get(sem_fim))
                 .route("/media.ts", get(media))
                 .route("/master.m3u8", get(playlist))
                 .route("/live/master.m3u8", get(live_master))
