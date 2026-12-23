@@ -47,3 +47,19 @@ bugs:
     scope: desktop
     summary: "roda do mouse/trackpad não rolava a tela principal (só o foco das setas rolava)"
     file: specs/bugs/BUG-004-roda-do-mouse-nao-rola.md
+  - bug_id: BUG-005
+    opened_at: "2026-12-23T12:20:00Z"
+    status: fixed
+    severity: high
+    priority: P1
+    scope: desktop
+    summary: "smoke do WebView2 falha no CI do Windows"
+    file: specs/bugs/BUG-005-smoke-webview2-vermelho.md
+  - bug_id: BUG-006
+    opened_at: "2026-12-23T12:20:00Z"
+    status: open
+    severity: medium
+    priority: P1
+    scope: ci
+    summary: "job do macOS cancelado sem runner"
+    file: specs/bugs/BUG-006-runner-macos-nao-atribuido.md
