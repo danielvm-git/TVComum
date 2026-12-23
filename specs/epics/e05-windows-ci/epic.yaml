@@ -1,10 +1,16 @@
 id: e05
-title: 'Build do Windows e matriz de CI (S5)'
+title: Build do Windows e matriz de CI (S5)
+wsjf: 4.0
+sequence: 5
 total_bcps: 8
 status: in_progress
+note: Windows (.msi/.exe + smoke WebView2) verde no CI; .dmg/.app do macOS pendente do BUG-006 (runner macOS não é atribuído); job com continue-on-error
+  enquanto o BUG estiver aberto
+bcp_method: estimativa do plano (SCOPE_LATEST.yaml); sem recontagem 13d como a e01
+spec_format: formato compacto (fatia pequena; exceção registrada em specs/state.yaml)
 stories:
 - id: e05s01
-  title: 'Build do Windows e matriz de CI'
+  title: Build do Windows e matriz de CI
   bcps: 8
   status: in_progress
   spec: e05s01-windows-ci.md

@@ -1,5 +1,42 @@
 story_id: e02s01
-result: pass
-verified_at: '2026-12-23'
-manual_uat: pendente
-evidence: 'tests/test_desktop_play.py (10/10); vermelho antes em 88ddecf (mídia http fora da ponte)'
+verified_at: "2026-12-23T13:10:16Z"
+verifier: verify-work
+phases:
+  smoke:
+    passed: true
+    command: python3 tests/test_desktop_play.py (stub + tvcomum-ponte + Chrome)
+  build:
+    passed: true
+    command: cargo check --manifest-path desktop/src-tauri/Cargo.toml
+  typecheck:
+    passed: true
+    command: cargo test --manifest-path desktop/src-tauri/Cargo.toml (42 testes)
+  lint:
+    passed: true
+    command: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
+  tests:
+    passed: true
+    coverage: 10 checagens de test_desktop_play.py + 42 testes Rust
+  manual:
+    steps:
+      - step: "abrir canal http:// comum"
+        expected: "toca e o pedido sai por /p?u=... (pelaPonte)"
+        actual: "ok (canal http:// comum toca / passa pela ponte)"
+        passed: true
+      - step: "PageUp com canal tocando"
+        expected: "troca para o próximo canal e toca"
+        actual: "ok"
+        passed: true
+      - step: "favoritar e voltar"
+        expected: "aparece em Favoritos e em Recentes"
+        actual: "ok"
+        passed: true
+  gaps:
+    closed: true
+    count: 0
+  terminal_verdict:
+    command: "CHROME=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome python3 tests/test_desktop_play.py"
+    exit_code: 0
+    captured_at: "2026-12-23T13:10:16Z"
+    note: "single run — output captured from one invocation"
+    output_tail: "10 verificações, 0 falharam"

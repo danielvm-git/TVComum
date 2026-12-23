@@ -20,9 +20,8 @@ import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _check import check, finish
+from desktop_harness import APP, ROOT, focada as focada_pg, ip_do_stub, roteador, subir_ponte, subir_stub, video_falso
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
-APP = os.path.join(ROOT, '..', 'desktop', 'app')
 OUT = os.path.join(ROOT, 'shots')
 os.makedirs(OUT, exist_ok=True)
 
@@ -37,14 +36,6 @@ except ImportError:
     sys.exit('falta o playwright: rode "python3 -m pip install playwright" (ou use o .venv do repo)')
 
 # PNG 1x1 vermelho válido (Image.new('RGBA',(1,1),(200,30,30,255)) salvo em PNG)
-def video_falso():
-    """Lê tests/video.mp4 (gera com make_assets.py se faltar)."""
-    fp = os.path.join(ROOT, 'video.mp4')
-    if not os.path.isfile(fp):
-        subprocess.run([sys.executable, os.path.join(ROOT, 'make_assets.py')], check=True, cwd=ROOT)
-    with open(fp, 'rb') as f:
-        return f.read()
-
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGM4ISf3HwAEugIEPlcfxwAAAABJRU5ErkJggg==')
 
 counts = {'m3u': 0, 'hls': []}
@@ -101,56 +92,11 @@ class Stub(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def pode_escutar(ip):
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        s.bind((ip, 0))
-        return True
-    except OSError:
-        return False
-    finally:
-        s.close()
-
-
-def achar_cargo():
-    escolhido = os.environ.get('CARGO') or ('/opt/homebrew/bin/cargo' if os.path.exists('/opt/homebrew/bin/cargo') else 'cargo')
-    return escolhido
-
-
-def garantir_binario():
-    """Compila sempre (é incremental) e devolve o executável informado pelo cargo.
-
-    Não monta `target/debug/...` à mão: assim um binário velho nunca passa por novo (SF-7).
-    """
-    r = subprocess.run([achar_cargo(), 'build', '--manifest-path',
-                        os.path.join(ROOT, '..', 'desktop', 'src-tauri', 'Cargo.toml'),
-                        '--bin', 'tvcomum-ponte', '--message-format=json'],
-                       capture_output=True, text=True, check=True)
-    for linha in r.stdout.splitlines():
-        try:
-            obj = json.loads(linha)
-        except ValueError:
-            continue
-        if obj.get('reason') == 'compiler-artifact' and obj.get('executable'):
-            return obj['executable']
-    sys.exit('não achei o executável do tvcomum-ponte na saída do cargo build')
-
-
-stub_ip = os.environ.get('DESKTOP_STUB_IP') or ('127.0.0.2' if pode_escutar('127.0.0.2') else '127.0.0.1')
 VIDEO = video_falso()
-stub = http.server.ThreadingHTTPServer((stub_ip, 0), Stub)
+stub_ip, stub = subir_stub(Stub)
 stub_porta = stub.server_address[1]
-threading.Thread(target=stub.serve_forever, daemon=True).start()
-
-binario = garantir_binario()
-ambiente = dict(os.environ,
-                TVCOMUM_PONTE_TEST_PUBLIC=stub_ip,
-                TVCOMUM_PONTE_TEST_MAP=('https://iptv-org.github.io=http://%s:%d,'
-                                        'https://logos.test=http://%s:%d,'
-                                        'https://stream.test=http://%s:%d')
-                                       % (stub_ip, stub_porta, stub_ip, stub_porta, stub_ip, stub_porta))
-ponte = subprocess.Popen([binario], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=ambiente)
-base = ponte.stdout.readline().strip()
+ponte, base = subir_ponte(stub_ip, stub_porta, [
+    'https://iptv-org.github.io', 'https://logos.test', 'https://stream.test'])
 print('nota: Chrome roda com --disable-features=LocalNetworkAccessChecks (T-15); sem isso o XHR de')
 print('      http://tauri.localhost para 127.0.0.1 e bloqueado pelo Chromium (2 de 10 checagens falham)')
 print('ponte:', base, '| stub:', '%s:%d' % (stub_ip, stub_porta))
@@ -172,22 +118,7 @@ try:
               if m.type == 'error' and 'Failed to load resource' not in m.text else None)
         pg.add_init_script("window.__TVCOMUM_PONTE__ = '%s';" % base)
 
-        def rotear(route, request):
-            url = request.url
-            if url.startswith('http://tauri.localhost/'):
-                p = urllib.parse.urlparse(url).path.lstrip('/') or 'index.html'
-                fp = os.path.join(APP, p)
-                if not os.path.isfile(fp):
-                    return route.fulfill(status=404, body='')
-                ct = {'html': 'text/html', 'css': 'text/css', 'js': 'application/javascript'}.get(
-                    p.rsplit('.', 1)[-1], 'application/octet-stream')
-                with open(fp, 'rb') as f:
-                    return route.fulfill(status=200, headers={'Content-Type': ct + '; charset=utf-8'}, body=f.read())
-            if url.startswith(base):
-                return route.continue_()
-            externos.append(url)
-            return route.abort()
-
+        rotear = roteador(base, externos)
         pg.route('**/*', rotear)
         pg.goto('http://tauri.localhost/index.html')
         pg.wait_for_timeout(2500)
@@ -196,8 +127,7 @@ try:
             return pg.evaluate("(s => { const e = document.querySelector(s); return e ? e.textContent : null })", sel)
 
         def focada():
-            return pg.evaluate("(() => { const f = document.querySelector('.screen:not([hidden]) .focused');"
-                               " return f ? (f.getAttribute('data-key') || '') + ' | ' + f.textContent.slice(0, 40) : null })()")
+            return focada_pg(pg)
 
         def tecla(k, w=160):
             pg.keyboard.press(k)

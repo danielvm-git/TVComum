@@ -12,6 +12,6 @@ tasks:
     status: passing
   - id: 2
     description: 'Teste da regra de fora do ar no desktop'
-    verify: 'PATH="$PWD/.venv/bin:$PATH" CHROME="${CHROME:?defina CHROME}" python3 tests/test_desktop.py'
+    verify: 'PATH="$PWD/.venv/bin:$PATH" CHROME="${CHROME:?defina CHROME}" python3 tests/test_desktop_play.py'
     risk: P0
     status: passing

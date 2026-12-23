@@ -7,11 +7,11 @@ risk: P1
 tasks:
   - id: 1
     description: 'Teste de rádio pela Ponte'
-    verify: 'PATH="$PWD/.venv/bin:$PATH" CHROME="${CHROME:?defina CHROME}" python3 tests/test_desktop.py'
+    verify: 'PATH="$PWD/.venv/bin:$PATH" CHROME="${CHROME:?defina CHROME}" python3 tests/test_desktop_play.py'
     risk: P1
     status: passing
   - id: 2
     description: 'Testes de busca e filtros'
-    verify: 'PATH="$PWD/.venv/bin:$PATH" CHROME="${CHROME:?defina CHROME}" python3 tests/test_desktop.py'
+    verify: 'PATH="$PWD/.venv/bin:$PATH" CHROME="${CHROME:?defina CHROME}" python3 tests/test_desktop_play.py'
     risk: P1
     status: passing
