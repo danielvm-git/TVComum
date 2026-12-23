@@ -10,10 +10,10 @@ use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode,
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
-use futures_util::{stream, StreamExt};
-use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::Semaphore;
 
 use crate::seam::fetch::{self, Busca, Falha};
+use crate::seam::fluxo::{self, Vaga};
 use crate::seam::hls::{self, Extras};
 use crate::seam::{cors, host_local, log_json, MAX_CONEXOES, PRAZO_CLIENTE};
 
@@ -29,12 +29,6 @@ struct Cliente {
 #[derive(Clone)]
 struct Estado {
     vagas: Arc<Semaphore>,
-    prazo: Duration,
-}
-
-/// Vaga ocupada por um pedido: volta ao semáforo quando o valor é descartado.
-struct Vaga {
-    _permissao: OwnedSemaphorePermit,
     prazo: Duration,
 }
 
@@ -92,15 +86,8 @@ async fn preflight(cabecalhos: HeaderMap) -> Response {
     let privado = cabecalhos
         .get("access-control-request-private-network")
         .and_then(|v| v.to_str().ok())
-        .map(|v| v.eq_ignore_ascii_case("true"))
-        .unwrap_or(false);
-    let mut extras = cli.cors;
-    extras.push(("access-control-allow-methods", "GET, HEAD, OPTIONS".to_string()));
-    extras.push(("access-control-allow-headers", "Range".to_string()));
-    if privado {
-        extras.push(("access-control-allow-private-network", "true".to_string()));
-    }
-    texto_com(StatusCode::NO_CONTENT, "", extras)
+        .is_some_and(|v| v.eq_ignore_ascii_case("true"));
+    texto_com(StatusCode::NO_CONTENT, "", cors::preflight(cli.cors, privado))
 }
 
 async fn ponte(
@@ -141,13 +128,11 @@ fn conferir_cliente(cabecalhos: &HeaderMap) -> Option<Cliente> {
 
 /// Pega uma das 24 vagas; sem vaga, loga e devolve `None` (o chamador responde 503).
 fn pegar_vaga(estado: &Estado) -> Option<Vaga> {
-    match estado.vagas.clone().try_acquire_owned() {
-        Ok(v) => Some(Vaga { _permissao: v, prazo: estado.prazo }),
-        Err(_) => {
-            log_json("warn", "limite", "", Some(503), "conexoes");
-            None
-        }
+    let vaga = Vaga::pegar(&estado.vagas, estado.prazo);
+    if vaga.is_none() {
+        log_json("warn", "limite", "", Some(503), "conexoes");
     }
+    vaga
 }
 
 /// Monta a `Busca` a partir da query (`u`, `ua`, `ref`).
@@ -176,19 +161,21 @@ async fn despachar(
     let url_log = busca.url.clone();
     let extras = Extras { ua: busca.ua.clone(), referencia: busca.referencia.clone() };
     match fetch::buscar(busca, verbo, range).await {
-        Err(Falha::Recusado) => {
-            log_json("warn", "recusado", &url_log, Some(403), "endereco ou esquema");
-            texto_com(StatusCode::FORBIDDEN, "a ponte só busca endereços da internet", cli.cors)
-        }
-        Err(Falha::Rede) => {
-            log_json("warn", "falha_busca", &url_log, Some(502), "rede");
-            texto_com(StatusCode::BAD_GATEWAY, "a ponte não conseguiu buscar este endereço", cli.cors)
-        }
         Ok(r) => entregar(r, verbo == "HEAD", dica, &extras, cli, vaga).await,
+        Err(falha) => resposta_de_falha(falha, &url_log, cli.cors),
     }
 }
 
-/// Decide entre reescrever playlist HLS (sniff 64 KiB, teto 8 MiB) ou repassar o fluxo intacto.
+/// Texto de erro do contrato (`403` recusado, `502` falha de rede), sem detalhe de rede.
+fn resposta_de_falha(falha: Falha, url_log: &str, cors: Cors) -> Response {
+    let (status, msg, evento) = match falha {
+        Falha::Recusado => (StatusCode::FORBIDDEN, "a ponte só busca endereços da internet", "recusado"),
+        Falha::Rede => (StatusCode::BAD_GATEWAY, "a ponte não conseguiu buscar este endereço", "falha_busca"),
+    };
+    log_json("warn", evento, url_log, Some(status.as_u16()), evento);
+    texto_com(status, msg, cors)
+}
+
 async fn entregar(
     r: fetch::Resposta,
     eh_head: bool,
@@ -199,7 +186,7 @@ async fn entregar(
 ) -> Response {
     let talvez = r.status == 200 && !eh_head && (dica || hls::tipo_mpegurl(&r.cabecalhos));
     if !talvez {
-        return montar(r.status, &r.cabecalhos, r.sem_tamanho, corpo_de(Vec::new(), r.corpo, eh_head, vaga), cli.cors);
+        return montar(r.status, &r.cabecalhos, r.sem_tamanho, fluxo::corpo_de(Vec::new(), r.corpo, eh_head, vaga), cli.cors);
     }
     entregar_ou_reescrever(r, extras, cli, vaga).await
 }
@@ -211,20 +198,46 @@ async fn entregar_ou_reescrever(
     vaga: Vaga,
 ) -> Response {
     let fetch::Resposta { status, cabecalhos, corpo, sem_tamanho, url_final } = r;
-    let mut fluxo = corpo.bytes_stream();
-    let mut buf = Vec::new();
-    let mut terminou = hls::ler_ate(&mut fluxo, &mut buf, hls::SNIFF).await;
-    if hls::eh_playlist(&buf) {
-        if !terminou {
-            terminou = hls::ler_ate(&mut fluxo, &mut buf, hls::MAX_PLAYLIST + 1).await;
-        }
-        if terminou && buf.len() <= hls::MAX_PLAYLIST {
-            let reescrita = hls::reescrever(&String::from_utf8_lossy(&buf), &url_final, &cli.base, extras);
-            return resposta_hls(reescrita, cli.cors);
-        }
+    let (mut fluxo, mut buf) = (corpo.bytes_stream(), Vec::new());
+    if sniff(&mut fluxo, &mut buf, vaga.prazo).await == Some(true)
+        && hls::eh_playlist(&buf)
+        && buf.len() <= hls::MAX_PLAYLIST
+    {
+        let texto = String::from_utf8_lossy(&buf);
+        let reescrita = hls::reescrever(&texto, &url_final, &cli.base, extras);
+        return resposta_hls(reescrita, cli.cors);
     }
-    let corpo_final = Body::from_stream(combinar_fluxo(buf, fluxo, vaga));
-    montar(status, &cabecalhos, sem_tamanho, corpo_final, cli.cors)
+    repassar(status, &cabecalhos, sem_tamanho, buf, fluxo, vaga, cli.cors)
+}
+
+/// Lê o começo do corpo com prazo (o *sniff* também não pode segurar a vaga — T-08):
+/// devolve `Some(terminou)` ou `None` quando o prazo do cliente estourou.
+async fn sniff<S, E>(fluxo: &mut S, buf: &mut Vec<u8>, prazo: Duration) -> Option<bool>
+where
+    S: futures_util::Stream<Item = Result<axum::body::Bytes, E>> + Unpin,
+{
+    let mut terminou = hls::ler_ate_com_prazo(fluxo, buf, hls::SNIFF, prazo).await?;
+    if hls::eh_playlist(buf) && !terminou {
+        terminou = hls::ler_ate_com_prazo(fluxo, buf, hls::MAX_PLAYLIST + 1, prazo).await?;
+    }
+    Some(terminou)
+}
+
+/// Repassa o que já foi lido seguido do resto do upstream, segurando a vaga na tarefa de envio.
+fn repassar<S>(
+    status: u16,
+    cabecalhos: &[(String, String)],
+    sem_tamanho: bool,
+    buf: Vec<u8>,
+    fluxo: S,
+    vaga: Vaga,
+    cors: Cors,
+) -> Response
+where
+    S: futures_util::Stream<Item = Result<axum::body::Bytes, reqwest::Error>> + Send + 'static,
+{
+    let corpo = Body::from_stream(fluxo::combinar_fluxo(buf, fluxo, vaga));
+    montar(status, cabecalhos, sem_tamanho, corpo, cors)
 }
 
 fn resposta_hls(corpo: String, cab_cors: Cors) -> Response {
@@ -240,45 +253,6 @@ fn resposta_hls(corpo: String, cab_cors: Cors) -> Response {
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     aplicar_cors(h, cab_cors);
     r
-}
-
-/// Corpo da resposta: vazio no HEAD, senão o prefixo já lido seguido do resto do upstream.
-fn corpo_de(prefixo: Vec<u8>, corpo: reqwest::Response, eh_head: bool, vaga: Vaga) -> Body {
-    if eh_head {
-        return Body::empty();
-    }
-    Body::from_stream(combinar_fluxo(prefixo, corpo.bytes_stream(), vaga))
-}
-
-/// Passa o fluxo adiante por uma tarefa própria, que segura a vaga. Se o cliente fechar, ou ficar
-/// `prazo` sem ler, a tarefa termina e a vaga volta (T-08).
-fn combinar_fluxo<S>(
-    prefixo: Vec<u8>,
-    fluxo: S,
-    vaga: Vaga,
-) -> impl futures_util::Stream<Item = Result<axum::body::Bytes, std::io::Error>>
-where
-    S: futures_util::Stream<Item = Result<axum::body::Bytes, reqwest::Error>> + Send + 'static,
-{
-    let (envio, recebe) = mpsc::channel(4);
-    let inicio = (!prefixo.is_empty()).then(|| Ok(axum::body::Bytes::from(prefixo)));
-    tokio::spawn(async move {
-        // move a vaga inteira para a tarefa (a captura por campo levaria só o prazo)
-        let vaga = vaga;
-        let fluxo = stream::iter(inicio).chain(fluxo.map(|r| r.map_err(std::io::Error::other)));
-        let mut fluxo = std::pin::pin!(fluxo);
-        loop {
-            let pedaco = tokio::select! {
-                p = fluxo.next() => p,
-                _ = envio.closed() => None,
-            };
-            let Some(pedaco) = pedaco else { break };
-            if envio.send_timeout(pedaco, vaga.prazo).await.is_err() {
-                break;
-            }
-        }
-    });
-    stream::unfold(recebe, |mut r| async move { r.recv().await.map(|p| (p, r)) })
 }
 
 fn montar(status_u16: u16, cabecalhos: &[(String, String)], sem_tamanho: bool, corpo: Body, cab_cors: Cors) -> Response {

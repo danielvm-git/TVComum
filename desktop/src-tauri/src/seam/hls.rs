@@ -23,6 +23,19 @@ where
     false
 }
 
+/// Como `ler_ate`, mas desiste depois de `prazo` (devolve `None` quando o prazo estoura).
+pub async fn ler_ate_com_prazo<S, E>(
+    fluxo: &mut S,
+    buf: &mut Vec<u8>,
+    limite: usize,
+    prazo: std::time::Duration,
+) -> Option<bool>
+where
+    S: futures_util::Stream<Item = Result<axum::body::Bytes, E>> + Unpin,
+{
+    tokio::time::timeout(prazo, ler_ate(fluxo, buf, limite)).await.ok()
+}
+
 /// Parâmetros extras preservados ao reembrulhar URLs de sub-playlists e segmentos.
 pub struct Extras {
     pub ua: Option<String>,
@@ -66,51 +79,50 @@ pub fn reescrever(texto: &str, url_final: &Url, base: &str, extras: &Extras) -> 
     let mut saida = Vec::new();
     let mut proxima_eh_playlist = false;
     for linha in texto.lines() {
-        let aparada = linha.trim();
-        if aparada.is_empty() {
-            saida.push(linha.to_string());
-            continue;
-        }
-        if aparada.starts_with('#') {
-            proxima_eh_playlist = aparada.starts_with("#EXT-X-STREAM-INF");
-            let aninhada = aparada.starts_with("#EXT-X-MEDIA")
-                || aparada.starts_with("#EXT-X-I-FRAME-STREAM-INF");
-            saida.push(reescrever_uris_tag(linha, url_final, base, extras, aninhada));
-            continue;
-        }
-        let resolvida = resolver_e_embrulhar(aparada, url_final, base, extras, proxima_eh_playlist);
-        saida.push(resolvida);
-        proxima_eh_playlist = false;
+        let (nova, playlist) = linha_reescrita(linha, proxima_eh_playlist, url_final, base, extras);
+        saida.push(nova);
+        proxima_eh_playlist = playlist;
     }
     let mut corpo = saida.join("\n");
     corpo.push('\n');
     corpo
 }
 
+/// Traduz uma linha: diretiva HLS reescreve `URI="..."`; endereço é reembrulhado (`playlist` diz
+/// se a linha seguinte é uma playlist, o que liga `hls=1`).
+fn linha_reescrita(linha: &str, proxima: bool, url_final: &Url, base: &str, extras: &Extras) -> (String, bool) {
+    let aparada = linha.trim();
+    if aparada.is_empty() {
+        return (linha.to_string(), false);
+    }
+    if aparada.starts_with('#') {
+        let aninhada = aparada.starts_with("#EXT-X-MEDIA") || aparada.starts_with("#EXT-X-I-FRAME-STREAM-INF");
+        return (reescrever_uris_tag(linha, url_final, base, extras, aninhada), aparada.starts_with("#EXT-X-STREAM-INF"));
+    }
+    (resolver_e_embrulhar(aparada, url_final, base, extras, proxima), false)
+}
+
 /// Substitui ocorrências de `URI="..."` em diretivas HLS (`#EXT-X-KEY`, `#EXT-X-MEDIA`, etc.).
-fn reescrever_uris_tag(
-    linha: &str,
-    url_final: &Url,
-    base: &str,
-    extras: &Extras,
-    eh_hls: bool,
-) -> String {
+fn reescrever_uris_tag(linha: &str, url_final: &Url, base: &str, extras: &Extras, eh_hls: bool) -> String {
     let mut out = String::with_capacity(linha.len());
     let mut resto = linha;
-    while let Some(pos) = resto.find("URI=\"") {
-        let (antes, depois) = resto.split_at(pos + 5);
+    while let Some((antes, valor, apos)) = cortar_uri(resto) {
         out.push_str(antes);
-        let Some(fim) = depois.find('"') else {
-            out.push_str(depois);
-            return out;
-        };
-        let (valor, apos) = depois.split_at(fim);
         out.push_str(&resolver_e_embrulhar(valor, url_final, base, extras, eh_hls));
         out.push('"');
-        resto = &apos[1..];
+        resto = apos;
     }
     out.push_str(resto);
     out
+}
+
+/// Corta a próxima ocorrência de `URI="..."`: (antes, valor, depois das aspas).
+fn cortar_uri(resto: &str) -> Option<(&str, &str, &str)> {
+    let pos = resto.find("URI=\"")?;
+    let (antes, depois) = resto.split_at(pos + 5);
+    let fim = depois.find('"')?;
+    let (valor, apos) = depois.split_at(fim);
+    Some((antes, valor, &apos[1..]))
 }
 
 fn resolver_e_embrulhar(

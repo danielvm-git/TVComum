@@ -15,6 +15,7 @@ use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
+use futures_util::StreamExt;
 
 pub struct Ctx {
     pub base: String,
@@ -98,6 +99,19 @@ async fn sem_fim() -> Response {
     Response::new(Body::from_stream(fluxo))
 }
 
+/// Playlist HLS que goteja: manda o começo e depois para de mandar (segura o *sniff*).
+async fn goteja() -> Response {
+    let inicio = futures_util::stream::iter(vec![Ok::<_, std::io::Error>(
+        "#EXTM3U\n#EXT-X-TARGETDURATION:6\n".to_string(),
+    )]);
+    let resto = futures_util::stream::pending::<Result<String, std::io::Error>>();
+    let mut r = Response::new(Body::from_stream(inicio.chain(resto)));
+    *r.status_mut() = StatusCode::OK;
+    r.headers_mut()
+        .insert("content-type", "application/vnd.apple.mpegurl".parse().unwrap());
+    r
+}
+
 async fn lento() -> Response {
     tokio::time::sleep(Duration::from_millis(900)).await;
     resposta(StatusCode::OK, "devagar".into(), "text/plain")
@@ -162,6 +176,7 @@ fn subir_stub(ip: IpAddr) -> u16 {
                 .route("/sem_tamanho", get(sem_tamanho))
                 .route("/lento", get(lento))
                 .route("/sem_fim", get(sem_fim))
+                .route("/goteja.m3u8", get(goteja))
                 .route("/media.ts", get(media))
                 .route("/master.m3u8", get(playlist))
                 .route("/live/master.m3u8", get(live_master))

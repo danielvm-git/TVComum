@@ -72,7 +72,8 @@
       soltarHls(this);
       var u = this.getAttribute('src') || '';
       if (window.Hls && window.Hls.isSupported() && ehHls(u)) { anexarHls(this, u); return; }
-      if (pelaPonte(u) !== u) { this.setAttribute('src', pelaPonte(u)); }
+      var pela = pelaPonte(u);
+      if (pela !== u) { this.setAttribute('src', pela); }
       return origLoad.call(this);
     };
   }

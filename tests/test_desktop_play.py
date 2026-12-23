@@ -16,16 +16,15 @@ import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _check import check, finish
+from desktop_harness import (ROOT, clicar as clicar_pg, roteador, subir_ponte, subir_stub,
+                             texto as texto_pg, tocando as tocando_pg, video_falso)
 from playwright.sync_api import sync_playwright
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
-APP = os.path.join(ROOT, '..', 'desktop', 'app')
-CARGO_TOML = os.path.join(ROOT, '..', 'desktop', 'src-tauri', 'Cargo.toml')
 CHROME = os.environ.get('CHROME') or sys.exit('defina CHROME=/caminho/do/chrome')
 
-if not os.path.isfile(os.path.join(ROOT, 'video.mp4')):
+VIDEO = video_falso()
+if not os.path.isfile(os.path.join(ROOT, 'radio.mp3')):
     subprocess.run([sys.executable, os.path.join(ROOT, 'make_assets.py')], check=True, cwd=ROOT)
-VIDEO = open(os.path.join(ROOT, 'video.mp4'), 'rb').read()
 RADIO = open(os.path.join(ROOT, 'radio.mp3'), 'rb').read()
 
 pedidos = []
@@ -73,54 +72,13 @@ class Stub(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def ip_do_stub():
-    s = socket.socket()
-    try:
-        s.bind(('127.0.0.2', 0))
-        return '127.0.0.2'
-    except OSError:
-        return '127.0.0.1'
-    finally:
-        s.close()
-
-
-def binario():
-    r = subprocess.run([os.environ.get('CARGO', 'cargo'), 'build', '--manifest-path', CARGO_TOML,
-                        '--bin', 'tvcomum-ponte', '--message-format=json'], capture_output=True, text=True, check=True)
-    for linha in r.stdout.splitlines():
-        obj = json.loads(linha)
-        if obj.get('reason') == 'compiler-artifact' and obj.get('executable'):
-            return obj['executable']
-    sys.exit('não achei o executável do tvcomum-ponte')
-
-
-ip = ip_do_stub()
-stub = http.server.ThreadingHTTPServer((ip, 0), Stub)
-threading.Thread(target=stub.serve_forever, daemon=True).start()
+ip, stub = subir_stub(Stub)
 alvo = 'http://%s:%d' % (ip, stub.server_address[1])
 origens = ['https://iptv-org.github.io', 'http://stream.test', 'https://stream.test', 'http://radio.test',
            'https://de1.api.radio-browser.info', 'https://de2.api.radio-browser.info',
            'https://fi1.api.radio-browser.info']
-ponte = subprocess.Popen([binario()], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                         env=dict(os.environ, TVCOMUM_PONTE_TEST_PUBLIC=ip,
-                                  TVCOMUM_PONTE_TEST_MAP=','.join('%s=%s' % (o, alvo) for o in origens)))
-base = ponte.stdout.readline().strip()
+ponte, base = subir_ponte(ip, stub.server_address[1], origens)
 externos, errs = [], []
-
-
-def rotear(route, request):
-    url = request.url
-    if url.startswith('http://tauri.localhost/'):
-        nome = urllib.parse.urlparse(url).path.lstrip('/') or 'index.html'
-        fp = os.path.join(APP, nome)
-        if not os.path.isfile(fp):
-            return route.fulfill(status=404, body='')
-        ct = {'html': 'text/html', 'css': 'text/css', 'js': 'application/javascript'}.get(nome.rsplit('.', 1)[-1], '')
-        return route.fulfill(status=200, content_type=ct + '; charset=utf-8', path=fp)
-    if url.startswith(base):
-        return route.continue_()
-    externos.append(url)
-    return route.abort()
 
 
 NA_TELA = ".screen:not([hidden]) "
@@ -131,13 +89,12 @@ try:
         pg = br.new_context(viewport={'width': 1280, 'height': 720}).new_page()
         pg.on('pageerror', lambda e: errs.append('PAGEERROR ' + str(e)))
         pg.add_init_script("window.__TVCOMUM_PONTE__ = '%s';" % base)
-        pg.route('**/*', rotear)
+        pg.route('**/*', roteador(base, externos))
         pg.goto('http://tauri.localhost/index.html')
         pg.wait_for_selector('.shelf .lcard')
 
         def clicar(seletor, espera=500):
-            pg.evaluate("s => document.querySelector(s).click()", NA_TELA + seletor)
-            pg.wait_for_timeout(espera)
+            clicar_pg(pg, seletor, espera)
 
         def cartao(nome, espera=500):
             pg.evaluate("([s, n]) => [...document.querySelectorAll(s)].find(c => c.textContent.includes(n)).click()",
@@ -145,17 +102,10 @@ try:
             pg.wait_for_timeout(espera)
 
         def tocando():
-            """Espera a mídia andar; devolve False se não andar em 8 s."""
-            try:
-                pg.wait_for_function("(() => { const v = document.querySelector('video');"
-                                     " return v && !v.paused && v.currentTime > 0.3; })()", timeout=8000)
-                return True
-            except Exception:
-                return False
+            return tocando_pg(pg)
 
         def texto(seletor):
-            return pg.evaluate("s => [...document.querySelectorAll(s)].map(e => e.textContent).join(' | ')",
-                               NA_TELA + seletor)
+            return texto_pg(pg, seletor)
 
         def voltar_para_home():
             for _ in range(4):

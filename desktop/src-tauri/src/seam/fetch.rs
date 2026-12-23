@@ -161,27 +161,28 @@ async fn alvo_publico(url: &Url) -> Result<(String, SocketAddr), Falha> {
     let porta = url.port_or_known_default().ok_or(Falha::Recusado)?;
     let host = url.host_str().ok_or(Falha::Recusado)?.to_string();
     // `url.host()` já separa literal IPv4/IPv6 (sem colchetes) de nome DNS (SF-1).
-    match url.host() {
-        Some(Host::Ipv4(v4)) => literal(host, IpAddr::V4(v4), porta),
-        Some(Host::Ipv6(v6)) => literal(host, IpAddr::V6(v6), porta),
-        Some(Host::Domain(_)) => {
-            let enderecos: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), porta))
-                .await
-                .map_err(|_| Falha::Rede)?
-                .collect();
-            conferir_enderecos(&enderecos)?;
-            Ok((host, enderecos[0]))
-        }
-        None => Err(Falha::Recusado),
-    }
+    let endereco = match url.host() {
+        Some(Host::Ipv4(v4)) => literal(IpAddr::V4(v4), porta)?,
+        Some(Host::Ipv6(v6)) => literal(IpAddr::V6(v6), porta)?,
+        Some(Host::Domain(_)) => resolver_dns(&host, porta).await?,
+        None => return Err(Falha::Recusado),
+    };
+    Ok((host, endereco))
 }
 
 /// Endereço literal: só segue se o IP for público.
-fn literal(host: String, ip: IpAddr, porta: u16) -> Result<(String, SocketAddr), Falha> {
-    if !ip_publico(ip) {
-        return Err(Falha::Recusado);
-    }
-    Ok((host, SocketAddr::new(ip, porta)))
+fn literal(ip: IpAddr, porta: u16) -> Result<SocketAddr, Falha> {
+    ip_publico(ip).then(|| SocketAddr::new(ip, porta)).ok_or(Falha::Recusado)
+}
+
+/// Nome DNS: resolve uma vez e exige que todo endereço seja público.
+async fn resolver_dns(host: &str, porta: u16) -> Result<SocketAddr, Falha> {
+    let enderecos: Vec<SocketAddr> = tokio::net::lookup_host((host, porta))
+        .await
+        .map_err(|_| Falha::Rede)?
+        .collect();
+    conferir_enderecos(&enderecos)?;
+    Ok(enderecos[0])
 }
 
 /// Todo endereço resolvido precisa ser público (bloqueia DNS rebinding com resposta mista).

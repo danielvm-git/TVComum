@@ -7,6 +7,7 @@
 
 pub mod cors;
 pub mod fetch;
+pub mod fluxo;
 pub mod hls;
 pub mod servidor;
 
@@ -116,23 +117,20 @@ fn ipv6_publico(ip: Ipv6Addr) -> bool {
     if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() {
         return false;
     }
-    let seg = ip.segments();
-    let unica_local = (seg[0] & 0xfe00) == 0xfc00; // fc00::/7
-    let link_local = (seg[0] & 0xffc0) == 0xfe80; // fe80::/10
-    let documentacao = seg[0] == 0x2001 && seg[1] == 0x0db8; // 2001:db8::/32
-    let descarte = seg[0] == 0x0100 && seg[1] == 0 && seg[2] == 0 && seg[3] == 0; // 100::/64
-    let teredo_benchmark = seg[0] == 0x2001 && seg[1] <= 0x01ff; // 2001::/23
-    let seis_para_quatro = seg[0] == 0x2002; // 2002::/16 (embute IPv4)
-    let documentacao_nova = seg[0] == 0x3fff && seg[1] <= 0x0fff; // 3fff::/20 (RFC 9637)
-    let nat64_local = seg[0] == 0x0064 && seg[1] == 0xff9b && seg[2] == 0x0001; // 64:ff9b:1::/48
-    !(unica_local
-        || link_local
-        || documentacao
-        || descarte
-        || teredo_benchmark
-        || seis_para_quatro
-        || documentacao_nova
-        || nat64_local)
+    !faixa_v6_reservada(ip.segments())
+}
+
+/// Faixas IPv6 que o `ipaddress.is_global` do `ponte.py` recusa.
+fn faixa_v6_reservada(s: [u16; 8]) -> bool {
+    let unica_local = (s[0] & 0xfe00) == 0xfc00; // fc00::/7
+    let link_local = (s[0] & 0xffc0) == 0xfe80; // fe80::/10
+    let documentacao = s[0] == 0x2001 && s[1] == 0x0db8; // 2001:db8::/32
+    let descarte = s[0] == 0x0100 && s[1] == 0 && s[2] == 0 && s[3] == 0; // 100::/64
+    let teredo = s[0] == 0x2001 && s[1] <= 0x01ff; // 2001::/23
+    let seis_para_quatro = s[0] == 0x2002; // 2002::/16 (embute IPv4)
+    let doc_nova = s[0] == 0x3fff && s[1] <= 0x0fff; // 3fff::/20 (RFC 9637)
+    let nat64_local = s[0] == 0x0064 && s[1] == 0xff9b && s[2] == 0x0001; // 64:ff9b:1::/48
+    unica_local || link_local || documentacao || descarte || teredo || seis_para_quatro || doc_nova || nat64_local
 }
 
 /// Linha de log em JSON (uma linha) — `level`, `timestamp`, `message`, `evento`, `url`, `status`, `motivo`.

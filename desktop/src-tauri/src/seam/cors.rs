@@ -18,6 +18,17 @@ pub fn permitir(origem: Option<&str>) -> Option<Vec<(&'static str, String)>> {
     }
 }
 
+/// Cabeçalhos extras do preflight (`OPTIONS /p`) para a origem já aceita.
+pub fn preflight(cors: Vec<(&'static str, String)>, pediu_rede_privada: bool) -> Vec<(&'static str, String)> {
+    let mut extras = cors;
+    extras.push(("access-control-allow-methods", "GET, HEAD, OPTIONS".to_string()));
+    extras.push(("access-control-allow-headers", "Range".to_string()));
+    if pediu_rede_privada {
+        extras.push(("access-control-allow-private-network", "true".to_string()));
+    }
+    extras
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
