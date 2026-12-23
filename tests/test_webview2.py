@@ -7,6 +7,7 @@ Rode (Windows):  python tests/test_webview2.py caminho\\para\\tvcomum-desktop.ex
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -14,7 +15,18 @@ from _check import check, finish
 from playwright.sync_api import sync_playwright
 
 exe = os.path.abspath(sys.argv[1])
-app = subprocess.Popen([exe], env=dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9222'))
+# pasta de dados própria: o Chromium recente ignora a porta de depuração na pasta padrão
+app = subprocess.Popen([exe], env=dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9222',
+                                       WEBVIEW2_USER_DATA_FOLDER=tempfile.mkdtemp()))
+
+
+def processos():
+    """Diagnóstico para o log do CI: o app segue vivo? com que argumentos o WebView2 subiu?"""
+    consulta = ("Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | "
+                "Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.CommandLine }")
+    saida = subprocess.run(['powershell', '-NoProfile', '-Command', consulta], capture_output=True, text=True).stdout
+    return 'app=%s webview2=%s' % (app.poll(), saida.strip()[:1500] or 'nenhum')
+
 try:
     with sync_playwright() as pw:
         br = None
@@ -24,7 +36,7 @@ try:
                 break
             except Exception:
                 time.sleep(1)
-        check('o WebView2 aceitou a conexão de depuração', br is not None)
+        check('o WebView2 aceitou a conexão de depuração', br is not None, '' if br else processos())
         if br is not None:
             pg = br.contexts[0].pages[0]
             avisos = []
