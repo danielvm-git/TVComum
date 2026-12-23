@@ -1,0 +1,17 @@
+story_id: e05s01
+spec: e05s01-windows-ci.md
+title: 'Build do Windows e matriz de CI'
+status: failing
+bcps: 8
+risk: P1
+tasks:
+  - id: 1
+    description: 'Argumentos do WebView2 e jobs de empacotamento no CI'
+    verify: 'python3 tests/test_desktop_copy.py'
+    risk: P1
+    status: failing
+  - id: 2
+    description: 'Smoke na janela real do WebView2 (só no CI do Windows)'
+    verify: 'grep -q test_webview2.py .github/workflows/test-build-release.yml'
+    risk: P1
+    status: failing

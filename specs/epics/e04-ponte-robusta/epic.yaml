@@ -1,0 +1,11 @@
+id: e04
+title: 'Endurecimento da Ponte e regra de fora do ar (S4)'
+total_bcps: 8
+status: todo
+stories:
+- id: e04s01
+  title: 'Endurecimento da Ponte e regra de fora do ar'
+  bcps: 8
+  status: todo
+  spec: e04s01-ponte-robusta.md
+  tasks: e04s01-tasks.yaml

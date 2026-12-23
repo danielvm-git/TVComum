@@ -1,0 +1,17 @@
+story_id: e04s01
+spec: e04s01-ponte-robusta.md
+title: 'Endurecimento da Ponte e regra de fora do ar'
+status: failing
+bcps: 8
+risk: P0
+tasks:
+  - id: 1
+    description: 'Teste (RED) e liberação da vaga de cliente parado'
+    verify: 'cargo test --manifest-path desktop/src-tauri/Cargo.toml'
+    risk: P0
+    status: failing
+  - id: 2
+    description: 'Teste da regra de fora do ar no desktop'
+    verify: 'PATH="$PWD/.venv/bin:$PATH" CHROME="${CHROME:?defina CHROME}" python3 tests/test_desktop.py'
+    risk: P0
+    status: failing

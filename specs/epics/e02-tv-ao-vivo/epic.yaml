@@ -1,0 +1,11 @@
+id: e02
+title: 'TV ao vivo no desktop (S2)'
+total_bcps: 8
+status: todo
+stories:
+- id: e02s01
+  title: 'TV ao vivo no desktop'
+  bcps: 8
+  status: todo
+  spec: e02s01-tv-ao-vivo.md
+  tasks: e02s01-tasks.yaml
