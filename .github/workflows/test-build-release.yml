@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# push novo no mesmo branch cancela o run anterior (sem fila de runs velhos)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   PYTHON_VERSION: '3.12'
 
@@ -34,6 +39,7 @@ jobs:
         run: python3 tests/test_desktop_copy.py
 
   test:
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     needs: lint
     steps:
@@ -52,6 +58,7 @@ jobs:
           CHROME=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium) sh tests/rodar-todos.sh
 
   desktop:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -66,9 +73,13 @@ jobs:
         with:
           workspaces: desktop/src-tauri
       - name: Dependências do Tauri (WebKitGTK) e ffmpeg (vídeo falso do smoke)
+        # já travou 42 min num apt-get update preso: timeout curto + teto do passo
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev librsvg2-dev patchelf ffmpeg
+          SUDO_APT="sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15"
+          $SUDO_APT update
+          $SUDO_APT install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev librsvg2-dev patchelf ffmpeg
       - run: pip install -r requirements.txt
       - name: Clippy do seam
         run: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
@@ -91,6 +102,7 @@ jobs:
           CHROME=$(command -v google-chrome || command -v google-chrome-stable) python3 tests/test_desktop_play.py
 
   package:
+    timeout-minutes: 25
     # Windows: instaladores (.msi/.exe) e o smoke da janela real do WebView2.
     # O macOS não entra nesta matriz: o runner macOS não é atribuído nesta conta (BUG-006) e o
     # job ficava 15 min na fila e era cancelado, derrubando o run. Ligue o job de baixo com
