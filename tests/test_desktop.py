@@ -218,6 +218,16 @@ try:
         antes = focada()
         tecla('ArrowRight', 350)
         check('setas continuam funcionando depois do F', focada() != antes, (antes, focada()))
+
+        # BUG-001: o palco (1920x1080 com zoom) tem que acompanhar o tamanho da janela
+        zoom_antes = pg.evaluate("document.getElementById('stage').style.zoom")
+        pg.set_viewport_size({'width': 960, 'height': 540})
+        pg.wait_for_timeout(400)
+        zoom_depois = pg.evaluate("document.getElementById('stage').style.zoom")
+        esperado = min(960 / 1920, 540 / 1080)
+        check('o palco reescala quando a janela muda de tamanho',
+              zoom_depois and abs(float(zoom_depois) - esperado) < 0.01 and zoom_depois != zoom_antes,
+              (zoom_antes, zoom_depois, esperado))
         br.close()
 finally:
     ponte.kill()

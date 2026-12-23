@@ -23,11 +23,22 @@
     try { if (ativa()) { sair(); } else { entrar(); } } catch (e) { /* sem suporte: segue o jogo */ }
   }
 
+  /* O app.js (cópia byte a byte do Orsay) só chama fitStage() uma vez, ao abrir. Se a janela
+     muda de tamanho (troca de resolução, maximizar), o palco de 1920x1080 ficava no zoom
+     antigo, pequeno no canto. Mesma conta do app.js, agora também no resize (BUG-001). */
+  function ajustarPalco() {
+    var palco = document.getElementById('stage');
+    if (!palco) { return; }
+    var w = window.innerWidth || 1280, h = window.innerHeight || 720;
+    palco.style.zoom = String(Math.min(w / 1920, h / 1080));
+  }
+  window.addEventListener('resize', ajustarPalco);
+
   document.addEventListener('keydown', function (e) {
     if (!TECLAS_CHEIA[e.keyCode]) { return; }
     if (e.preventDefault) { e.preventDefault(); }
     telaCheia();
   });
 
-  window.TVComumDesktop = { telaCheia: telaCheia };
+  window.TVComumDesktop = { telaCheia: telaCheia, ajustarPalco: ajustarPalco };
 })();

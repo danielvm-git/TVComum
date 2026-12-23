@@ -1,1 +1,10 @@
-bugs: []
+bugs:
+  - bug_id: BUG-001
+    opened_at: "2026-12-22T23:19:45Z"
+    fixed_at: "2026-12-22T23:40:00Z"
+    status: fixed
+    severity: medium
+    priority: P2
+    scope: desktop
+    summary: "janela do desktop não reescala o palco (#stage/zoom) quando muda de tamanho"
+    file: specs/bugs/BUG-001-janela-nao-reescala-palco.md

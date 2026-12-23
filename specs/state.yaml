@@ -1,34 +1,36 @@
 project: TVComum
 bigpowers_version: 2.96.3
 workflow_mode: solo-git
-active_flow: build
+active_flow: fix_bug
 active_epic: e01-casca-desktop
 active_story: null
 updated: 2026-12-22
-
 project_cycle:
-  current_phase: 6        # RELEASE (1 discover, 2 elaborate, 3 plan, 4 build, 5 verify, 6 release)
-  completed_phases: [1, 2, 3, 4, 5]
-
+  current_phase: 6
+  completed_phases:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
 environment:
   os: macos
   node: v24.22.2
   pnpm: 11.5.0
   rustc: 1.95.0 (Homebrew)
-  cargo: "1.95.0 (usar /opt/homebrew/bin/cargo; ~/.local/bin/cargo embrulha rtk e entra em laço em cargo --version)"
+  cargo: 1.95.0 (usar /opt/homebrew/bin/cargo; ~/.local/bin/cargo embrulha rtk e entra em laço em cargo --version)
   python: 3.13.13 (pyenv)
   venv: .venv (--system-site-packages) com playwright + pillow 12.2.0
   chrome: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
   ffmpeg: 8.1.1 (Homebrew)
-  playwright: "instalado em .venv (CHROME= aponta o navegador; sem download de browser)"
-  suite: "tests/rodar-todos.sh → testes com falha: 0 (8 suítes)"
-  scripts: "scripts/ + docs/templates/ci/ copiados do bigpowers (gates locais)"
-  root_manifest: "pyproject.toml (destrava a detecção de stack do wire-ci: python)"
-
+  playwright: instalado em .venv (CHROME= aponta o navegador; sem download de browser)
+  suite: 'tests/rodar-todos.sh → testes com falha: 0 (8 suítes)'
+  scripts: scripts/ + docs/templates/ci/ copiados do bigpowers (gates locais)
+  root_manifest: 'pyproject.toml (destrava a detecção de stack do wire-ci: python)'
 pre_code_gates:
   kickoff-branch:
     status: done
-    note: "branch feat/desktop já existia e está empurrado; baseline verde em 2026-12-22 (test_ponte.py corrigido para macOS)"
+    note: branch feat/desktop já existia e está empurrado; baseline verde em 2026-12-22 (test_ponte.py corrigido para macOS)
   security-review:
     status: done
     artifact: specs/security/epics/e01/THREAT_MODEL.md
@@ -47,7 +49,8 @@ pre_code_gates:
   wire-ci:
     status: done
     artifact: .github/workflows/test-build-release.yml
-    note: "só a suíte existente (lint+test); build/empacotamento e CD ficam em S5; wire-ci.sh desta cópia não tem --validate/--dry-run (validado YAML com python)"
+    note: só a suíte existente (lint+test); build/empacotamento e CD ficam em S5; wire-ci.sh desta cópia não tem --validate/--dry-run
+      (validado YAML com python)
   verify-work:
     status: done
     artifact: specs/verifications/e01s0{1..4}-verify.yaml
@@ -56,14 +59,26 @@ pre_code_gates:
     artifact: specs/verifications/AUDIT-e01-s1.md
   request-review:
     status: done
-    artifact: "dupla-cega: REVIEW-e01-s1-A/B.md (rodada 1: FAIL 82/100) -> correções em 4c4ccbf e polimento -> REVIEW-e01-s1-A/B-r2.md (PASS 95 e 94, zero must-fix)"
+    artifact: 'dupla-cega: REVIEW-e01-s1-A/B.md (rodada 1: FAIL 82/100) -> correções em 4c4ccbf e polimento -> REVIEW-e01-s1-A/B-r2.md
+      (PASS 95 e 94, zero must-fix)'
   wire-observability:
     status: done
-    artifact: "log JSON em desktop/src-tauri/src/seam/mod.rs (log_json) + AGENTS.md ## Observability (e01s02 tarefa 9)"
+    artifact: 'log JSON em desktop/src-tauri/src/seam/mod.rs (log_json) + AGENTS.md ## Observability (e01s02 tarefa 9)'
   deepen-architecture:
     status: deferred
-    note: "precisa de specs/import-boundaries.json + scripts/check-import-boundaries.sh (agora o script existe; falta o JSON)"
-
+    note: precisa de specs/import-boundaries.json + scripts/check-import-boundaries.sh (agora o script existe; falta o JSON)
 handoff:
   next_skill: commit-message
-  context: "Fatia S1 verificada e revisada: verify-work com evidência nas 4 histórias, audit-code PASS, revisão dupla-cega PASS na rodada 2 (A 95/100, B 94/100, zero must-fix) depois de corrigir o bypass de proxy (M-01/MF-1) e os should-fix. Preflight: clippy limpo, 35 testes Rust, 17 estáticos, 10 do smoke, rodar-todos.sh 0 falhas. Falta abrir PR (release-branch) e, para S5, tratar Local Network Access no WebView2 (T-15)."
+  context: 'Fatia S1 verificada e revisada: verify-work com evidência nas 4 histórias, audit-code PASS, revisão dupla-cega
+    PASS na rodada 2 (A 95/100, B 94/100, zero must-fix) depois de corrigir o bypass de proxy (M-01/MF-1) e os should-fix.
+    Preflight: clippy limpo, 35 testes Rust, 17 estáticos, 10 do smoke, rodar-todos.sh 0 falhas. Falta abrir PR (release-branch)
+    e, para S5, tratar Local Network Access no WebView2 (T-15).'
+bug_cycle:
+  current_step: 5
+  completed_steps:
+  - 1
+  - 2
+  - 3
+  - 4
+  bug_id: BUG-001
+  handoff: release-branch
