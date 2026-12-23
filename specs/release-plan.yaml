@@ -11,7 +11,7 @@ epics:
     slug: e01-casca-desktop
     slice: S1
     title: "Casca desktop (S1) — Tauri v2, Home pelas listas via seam Rust, teclado e diagnóstico"
-    status: planned
+    status: in_review
     total_stories: 4
     total_bcps: 84
     capsule: specs/epics/e01-casca-desktop/

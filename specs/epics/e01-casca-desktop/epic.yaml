@@ -3,31 +3,31 @@ title: Casca desktop (S1) — Tauri v2, Home pelas listas via seam Rust, teclado
 wsjf: 5.0
 sequence: 1
 total_bcps: 84
-status: todo
+status: done
 note: Fatia S1 de specs/product/SCOPE_LATEST.yaml. Base das fatias S2–S6. Não toca em tizen/ nem orsay/.
 bcp_method: BCP 13 dimensões (ciandt-oss/bcp-agent) — ver specs/verifications/BCP-e01-2026-12-22.md
 stories:
 - id: e01s01
   title: Casca Tauri v2 do desktop
   bcps: 11
-  status: todo
+  status: done
   spec: e01s01-casca-tauri.md
   tasks: e01s01-tasks.yaml
 - id: e01s02
   title: Seam Rust — Ponte loopback /p
   bcps: 36
-  status: todo
+  status: done
   spec: e01s02-ponte-rust.md
   tasks: e01s02-tasks.yaml
 - id: e01s03
   title: Cópia desktop do front-end Orsay + overlay
   bcps: 16
-  status: todo
+  status: done
   spec: e01s03-copia-frontend.md
   tasks: e01s03-tasks.yaml
 - id: e01s04
   title: Smoke Playwright do desktop + docs
   bcps: 21
-  status: todo
+  status: done
   spec: e01s04-smoke-desktop.md
   tasks: e01s04-tasks.yaml
