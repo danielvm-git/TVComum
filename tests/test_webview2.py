@@ -1,0 +1,43 @@
+"""Smoke da janela real no Windows (e05): abre o app empacotado e confere os canais na Home.
+
+Liga a porta de depuração do WebView2 e conversa com ele pelo CDP. Precisa de internet (listas reais).
+
+Rode (Windows):  python tests/test_webview2.py caminho\\para\\tvcomum-desktop.exe
+"""
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _check import check, finish
+from playwright.sync_api import sync_playwright
+
+exe = os.path.abspath(sys.argv[1])
+app = subprocess.Popen([exe], env=dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9222'))
+try:
+    with sync_playwright() as pw:
+        br = None
+        for _ in range(60):
+            try:
+                br = pw.chromium.connect_over_cdp('http://127.0.0.1:9222')
+                break
+            except Exception:
+                time.sleep(1)
+        check('o WebView2 aceitou a conexão de depuração', br is not None)
+        if br is not None:
+            pg = br.contexts[0].pages[0]
+            avisos = []
+            pg.on('console', lambda m: avisos.append(m.text))
+            try:
+                pg.wait_for_selector('.shelf .lcard', timeout=90000)
+                carregou = True
+            except Exception:
+                carregou = False
+            os.makedirs('tests/shots', exist_ok=True)
+            pg.screenshot(path='tests/shots/webview2_home.png')
+            check('a Home mostra canais vindos da ponte', carregou,
+                  (pg.url, pg.evaluate('document.body.innerText.slice(0, 300)'), avisos[:3]))
+finally:
+    app.kill()
+finish([])

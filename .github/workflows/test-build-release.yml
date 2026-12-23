@@ -1,8 +1,8 @@
 # Gerado por scripts/wire-ci.sh --apply a partir de
 # docs/templates/ci/github/test-build-release-python.yml (bigpowers).
 # Adaptado ao TVComum: o repositório não é um pacote Python — a suíte é Python + Playwright
-# contra o Chrome do runner. O build/empacotamento do desktop (.dmg/.msi) e o CD entram na
-# fatia S5 (ver specs/product/SCOPE_LATEST.yaml).
+# contra o Chrome do runner. O job `package` gera os instaladores do desktop (fatia S5);
+# não há CD nem assinatura.
 name: Test Build Release
 
 on:
@@ -86,3 +86,53 @@ jobs:
       - name: Smoke do desktop (Playwright + ponte Rust)
         run: |
           CHROME=$(command -v google-chrome || command -v google-chrome-stable) python3 tests/test_desktop.py
+      - name: Reprodução no desktop (TV, rádio, busca, filtros, fora do ar)
+        run: |
+          CHROME=$(command -v google-chrome || command -v google-chrome-stable) python3 tests/test_desktop_play.py
+
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Instaladores (.dmg/.app no macOS, .msi/.exe no Windows), sem assinatura
+        run: |
+          pnpm --dir desktop install --frozen-lockfile
+          pnpm --dir desktop build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tvcomum-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/release/bundle/msi/*.msi
+            desktop/src-tauri/target/release/bundle/nsis/*.exe
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Smoke na janela real do WebView2
+        if: runner.os == 'Windows'
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          pip install -r requirements.txt
+          python tests/test_webview2.py desktop/src-tauri/target/release/tvcomum-desktop.exe
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: tvcomum-webview2-tela
+          path: tests/shots/webview2_home.png
