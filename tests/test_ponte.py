@@ -9,7 +9,28 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PONTE = os.path.abspath(sys.argv.pop(1)) if len(sys.argv) > 1 and sys.argv[1].endswith('.py') else os.path.join(HERE, '..', 'orsay', 'ponte.py')
-NET, LAN = '127.0.0.2', '127.0.0.3'
+
+
+def _pode_escutar(endereco):
+    """Diz se dá para abrir um servidor neste endereço sem alias de rede (macOS só tem 127.0.0.1 no loopback)."""
+    fam = socket.AF_INET6 if ':' in endereco else socket.AF_INET
+    s = socket.socket(fam, socket.SOCK_STREAM)
+    try:
+        s.bind((endereco, 0))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+# No Linux o loopback inteiro (127.0.0.0/8) responde. No macOS só 127.0.0.1 sem alias,
+# então a "internet" falsa vira o próprio 127.0.0.1 (liberado por PONTE_TEST_PUBLIC) e a
+# "rede de casa" vira ::1, que nunca é público.
+if _pode_escutar('127.0.0.2') and _pode_escutar('127.0.0.3'):
+    NET, LAN = '127.0.0.2', '127.0.0.3'
+else:
+    NET, LAN = '127.0.0.1', '::1'
 SECRET = b'SEGREDO-DO-ROTEADOR'
 BIG_M3U = ('#EXTM3U\n' + ''.join('#EXTINF:-1 tvg-id="C%d.br" group-title="News",Canal %d\nhttps://cdn.example/c%d/index.m3u8\n' % (i, i, i) for i in range(70000))).encode()
 BIG_TS = b'G' * (6 * 1024 * 1024)
@@ -60,12 +81,20 @@ class Up(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 
+def servidor_em(host, port):
+    if ':' in host:
+        class Servidor6(ThreadingHTTPServer):
+            address_family = socket.AF_INET6
+        return Servidor6((host, port), Up)
+    return ThreadingHTTPServer((host, port), Up)
+
+
 class PonteTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.up_port = free_port()
         for host in (NET, LAN):
-            srv = ThreadingHTTPServer((host, cls.up_port), Up)
+            srv = servidor_em(host, cls.up_port)
             threading.Thread(target=srv.serve_forever, daemon=True).start()
         cls.port = free_port()
         env = dict(os.environ, PONTE_TEST_PUBLIC=NET, ACERVO_UPSTREAM='http://%s:%d' % (NET, cls.up_port))
@@ -102,7 +131,7 @@ class PonteTest(unittest.TestCase):
         return r, body
 
     def up(self, path, host=NET):
-        return 'http://%s:%d%s' % (host, self.up_port, path)
+        return 'http://%s:%d%s' % ('[%s]' % host if ':' in host else host, self.up_port, path)
 
     # ---- item 1: a ponte não pode virar porta de entrada para a rede de casa
     def test_lan_direto_recusado(self):

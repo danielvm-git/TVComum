@@ -1,0 +1,48 @@
+story_id: e01s04
+spec: e01s04-smoke-desktop.md
+title: 'Smoke Playwright do desktop + docs'
+status: passing
+bcps: 21
+risk: P1
+security: medium
+tasks:
+  - id: 1
+    description: 'Instalar o módulo playwright no python3 do ambiente (python3 -m pip install playwright) — corrige o baseline vermelho em que as oito suítes param em ModuleNotFoundError'
+    verify: '.venv/bin/python -c "import playwright"'
+    risk: P1
+    status: passing
+    allure:
+      severity: high
+      categories: ["ambiente", "always-green"]
+  - id: 2
+    description: 'Confirmar que a suíte existente fica verde depois da instalação, sem tocar em tests/rodar-todos.sh'
+    verify: 'PATH="$PWD/.venv/bin:$PATH" CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}" sh tests/rodar-todos.sh'
+    risk: P1
+    status: passing
+    allure:
+      severity: high
+      categories: ["regression", "always-green"]
+  - id: 3
+    description: 'Escrever tests/test_desktop.py: stub iptv-org em 127.0.0.2, binário tvcomum-ponte com TVCOMUM_PONTE_TEST_PUBLIC e TVCOMUM_PONTE_TEST_MAP, Chrome em http://tauri.localhost com window.__TVCOMUM_PONTE__ injetado, checagens de fileiras, logos, teclado, diagnóstico, tela cheia e hosts externos'
+    verify: 'PATH="$PWD/.venv/bin:$PATH" CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}" python3 tests/test_desktop.py'
+    risk: P1
+    status: passing
+    allure:
+      severity: high
+      categories: ["desktop", "smoke", "e2e"]
+  - id: 4
+    description: 'Documentar o alvo desktop: seção "Desktop (macOS, Windows e Linux)" no README.md e os comandos de teste do desktop no AGENTS.md'
+    verify: 'grep -q "Desktop (macOS, Windows e Linux)" README.md && grep -q "tests/test_desktop.py" AGENTS.md && grep -q "tests/test_desktop_copy.py" AGENTS.md'
+    risk: P3
+    status: passing
+    allure:
+      severity: minor
+      categories: ["docs"]
+  - id: 5
+    description: 'Rodar o preflight completo da fatia S1: cargo test, clippy, guarda da cópia, smoke do desktop e suíte existente'
+    verify: 'PATH="$PWD/.venv/bin:$PATH" CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}" sh -c ''cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings && cargo test --manifest-path desktop/src-tauri/Cargo.toml && python3 tests/test_desktop_copy.py && python3 tests/test_desktop.py && sh tests/rodar-todos.sh'''
+    risk: P1
+    status: passing
+    allure:
+      severity: high
+      categories: ["preflight", "regression"]

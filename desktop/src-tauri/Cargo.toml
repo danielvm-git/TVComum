@@ -1,0 +1,28 @@
+[package]
+name = "tvcomum-desktop"
+version = "0.1.0"
+edition = "2021"
+description = "TVComum para desktop (macOS, Windows e Linux) — casca Tauri v2"
+license = "GPL-3.0-or-later"
+
+[lib]
+# Tauri v2 usa a lib para as plataformas móveis; no desktop o main.rs só chama executar().
+name = "tvcomum_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "tvcomum-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "charset"] }
+futures-util = { version = "0.3", default-features = false }
+url = "2"

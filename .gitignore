@@ -5,3 +5,10 @@ tests/*.mp4
 tests/*.mp3
 tests/logo*.png
 __pycache__/
+
+# ambiente local (Fase 0)
+.venv/
+node_modules/
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/schemas/

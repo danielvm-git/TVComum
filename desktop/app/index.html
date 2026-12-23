@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>TVComum</title>
+  <link rel="stylesheet" type="text/css" href="css/style.css">
+  <!-- no desktop o <video> é DOM (na TV é plano de hardware): o "transparent" do app.js/Orsay
+       deixaria aparecer o branco do WebView; aqui o fundo do modo tocando fica preto -->
+  <style type="text/css">html.playing, html.playing body, html.playing #stage, html.playing .player { background: #000 !important; }</style>
+</head>
+<body>
+  <!-- o foco do teclado fica neste anchor, como no Orsay -->
+  <a href="javascript:void(0);" id="anchor"></a>
+  <div id="stage"></div>
+  <div id="toast"></div>
+  <script type="text/javascript" src="js/vendor/hls.min.js"></script>
+  <script type="text/javascript" src="js/config.js"></script>
+  <script type="text/javascript" src="js/desktop.js"></script>
+  <script type="text/javascript" src="js/app.js"></script>
+</body>
+</html>

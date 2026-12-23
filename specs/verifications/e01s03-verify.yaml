@@ -1,0 +1,50 @@
+story_id: e01s03
+verified_at: "2026-12-22T12:15:22Z"
+verifier: verify-work
+phases:
+  smoke:
+    passed: true
+    command: python3 tests/test_desktop_copy.py
+  build:
+    passed: true
+    command: n/a (arquivos estáticos copiados)
+  typecheck:
+    passed: true
+    command: python3 tests/test_desktop_copy.py (ES5 sem let/const/arrow em desktop.js)
+  lint:
+    passed: true
+    command: python3 tests/test_desktop_copy.py
+  tests:
+    passed: true
+    coverage: 17 checagens estáticas (cópia byte a byte, index.html, vendor, config.js, desktop.js)
+  manual:
+    steps:
+      - step: "cmp orsay/TVComum/js/app.js desktop/app/js/app.js"
+        expected: "idênticos"
+        actual: "idênticos (1822 linhas)"
+        passed: true
+      - step: "cmp orsay/TVComum/css/style.css desktop/app/css/style.css"
+        expected: "idênticos"
+        actual: "idênticos (210 linhas)"
+        passed: true
+      - step: "grep -c MANAGER_WIDGET desktop/app/index.html"
+        expected: "0"
+        actual: "0"
+        passed: true
+      - step: "ordem dos scripts no index.html"
+        expected: "vendor/hls.min.js, config.js, desktop.js, app.js"
+        actual: "exata"
+        passed: true
+      - step: "git diff --name-only HEAD -- orsay tizen"
+        expected: "vazio"
+        actual: "vazio"
+        passed: true
+  gaps:
+    closed: true
+    count: 0
+  terminal_verdict:
+    command: "python3 tests/test_desktop_copy.py && test -z \"$(git diff --name-only HEAD -- orsay tizen)\""
+    exit_code: 0
+    captured_at: "2026-12-22T12:15:22Z"
+    note: "single run — output captured from one invocation"
+    output_tail: "17 verificações, 0 falharam"

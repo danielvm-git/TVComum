@@ -61,6 +61,40 @@ A ponte não pede senha nem cadastro, mas não vira porta de entrada para a sua 
 
 **Controle.** CH+/CH− ou ▲▼ trocam de canal ou de rádio. O amarelo troca o player (AVPlay ou o plugin antigo), o verde ajusta a área do vídeo se a imagem aparecer cortada, e o vermelho mostra o diagnóstico. Se um canal não abre, o app tenta as outras fontes e depois o outro player antes de desistir.
 
+## Desktop (macOS, Windows e Linux)
+
+Alvo novo, em construção (fatia S1): janela Tauri v2 com o mesmo front-end do Orsay e uma
+**ponte embutida em Rust** que busca listas e streams por loopback (`127.0.0.1:<porta>`),
+sem depender de CORS nem de `ponte.py`. A ponte do desktop recusa `Origin` fora das origens do
+app (e `Host` fora do loopback); pedido sem `Origin` é tratado como cliente local, igual a `ponte.py`. Já funciona: Home com as listas do iptv-org vindas
+pela ponte, navegação por teclado (setas, Enter, Esc, P, PageUp/PageDown, `` ` ``/G/Y/B, F/F11
+para tela cheia) e diagnóstico. Ainda não funciona nesta fatia: reprodução de TV e rádio (S2/S3),
+endurecimento completo da ponte e reescrita HLS (S4), empacotamento `.dmg`/`.msi` e CI de build (S5),
+Linux (S6). Build v1 sai **sem assinatura**.
+
+```sh
+# ambiente de teste (uma vez): venv com Playwright; o navegador vem de CHROME=
+python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r requirements.txt
+# os comandos python3 abaixo rodam com o venv na frente do PATH:
+export PATH="$PWD/.venv/bin:$PATH"
+
+pnpm --dir desktop install          # CLI do Tauri
+pnpm --dir desktop dev              # abre a janela (dev)
+pnpm --dir desktop build            # gera o pacote (S5)
+
+# testes do desktop
+python3 tests/test_desktop_copy.py                       # guarda estática das cópias/overlay
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" python3 tests/test_desktop.py
+cargo test --manifest-path desktop/src-tauri/Cargo.toml  # seam Rust (unitários + integração)
+cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
+
+# suíte de sempre (Tizen/Orsay/ponte/etc.)
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" sh tests/rodar-todos.sh
+```
+
+> No macOS o `cargo` de `~/.local/bin` pode estar embrulhado por outra ferramenta; use
+> `/opt/homebrew/bin/cargo` se `cargo --version` não responder.
+
 ## Testes
 
 Os testes rodam o app num Chrome sem janela, com o iptv-org e o Radio Browser simulados:

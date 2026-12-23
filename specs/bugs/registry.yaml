@@ -1,0 +1,49 @@
+bugs:
+  - bug_id: BUG-001
+    opened_at: "2026-12-22T23:19:45Z"
+    fixed_at: "2026-12-22T23:40:00Z"
+    status: fixed
+    severity: medium
+    priority: P2
+    scope: desktop
+    summary: "janela do desktop não reescala o palco (#stage/zoom) quando muda de tamanho"
+    file: specs/bugs/BUG-001-janela-nao-reescala-palco.md
+  - bug_id: BUG-002
+    opened_at: "2026-12-22T23:25:00Z"
+    fixed_at: "2026-12-22T23:41:00Z"
+    status: fixed
+    severity: high
+    priority: P1
+    scope: desktop
+    summary: "canais HLS não abrem no desktop (ponte sem reescrita HLS, hls.js desligado e fundo branco)"
+    file: specs/bugs/BUG-002-nenhum-canal-abre-no-desktop.md
+    risk_level: medium
+    approach: "reescrita HLS em seam/hls.rs, url_final + connect/read_timeout em fetch.rs, log 404/CORS em servidor.rs, hls.js em desktop.js e fundo preto em lib.rs"
+    files_changed:
+      - desktop/src-tauri/src/seam/hls.rs
+      - desktop/src-tauri/src/seam/servidor.rs
+      - desktop/src-tauri/src/seam/fetch.rs
+      - desktop/src-tauri/src/seam/mod.rs
+      - desktop/src-tauri/src/lib.rs
+      - desktop/app/js/desktop.js
+      - desktop/src-tauri/tests/common/mod.rs
+      - desktop/src-tauri/tests/seam.rs
+      - tests/test_desktop.py
+  - bug_id: BUG-003
+    opened_at: "2026-12-22T23:59:00Z"
+    fixed_at: "2026-12-23T00:15:00Z"
+    status: fixed
+    severity: high
+    priority: P1
+    scope: desktop
+    summary: "F (tela cheia) com vídeo tocando travava o app na janela preta 'Click to Exit Full Screen'"
+    file: specs/bugs/BUG-003-tela-cheia-travava-com-video.md
+  - bug_id: BUG-004
+    opened_at: "2026-12-23T00:02:00Z"
+    fixed_at: "2026-12-23T00:15:00Z"
+    status: fixed
+    severity: medium
+    priority: P2
+    scope: desktop
+    summary: "roda do mouse/trackpad não rolava a tela principal (só o foco das setas rolava)"
+    file: specs/bugs/BUG-004-roda-do-mouse-nao-rola.md

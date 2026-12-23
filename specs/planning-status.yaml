@@ -1,0 +1,27 @@
+# Discover-phase checklist — populated by run-planning (2026-12-22).
+context_capsule: null          # elaborate-spec pulado: SCOPE + ADR-0001 cobrem a decisão
+workflows:
+  survey-context:
+    required: true
+    status: done
+    artifact: specs/state.yaml
+  scope-work:
+    required: true
+    status: done
+    artifact: specs/product/SCOPE_LATEST.yaml
+  research-first:
+    required: true
+    status: done
+    artifact: specs/product/SCOPE_LATEST.yaml#prior_art
+  elaborate-spec:
+    required: false
+    status: skipped
+    note: "decisão já fechada em ADR-0001 e SCOPE_LATEST.yaml"
+  plan-release:
+    required: true
+    status: done
+    artifact: specs/release-plan.yaml
+  slice-tasks:
+    required: true
+    status: done
+    artifact: specs/epics/e01-casca-desktop/epic.yaml
