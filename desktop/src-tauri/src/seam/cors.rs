@@ -19,9 +19,15 @@ pub fn permitir(origem: Option<&str>) -> Option<Vec<(&'static str, String)>> {
 }
 
 /// Cabeçalhos extras do preflight (`OPTIONS /p`) para a origem já aceita.
-pub fn preflight(cors: Vec<(&'static str, String)>, pediu_rede_privada: bool) -> Vec<(&'static str, String)> {
+pub fn preflight(
+    cors: Vec<(&'static str, String)>,
+    pediu_rede_privada: bool,
+) -> Vec<(&'static str, String)> {
     let mut extras = cors;
-    extras.push(("access-control-allow-methods", "GET, HEAD, OPTIONS".to_string()));
+    extras.push((
+        "access-control-allow-methods",
+        "GET, HEAD, OPTIONS".to_string(),
+    ));
     extras.push(("access-control-allow-headers", "Range".to_string()));
     if pediu_rede_privada {
         extras.push(("access-control-allow-private-network", "true".to_string()));
@@ -41,7 +47,11 @@ mod testes {
     // scenario: SC-e01s02-P0-05
     #[test]
     fn origens_do_app_sao_ecoadas() {
-        for origem in ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"] {
+        for origem in [
+            "tauri://localhost",
+            "http://tauri.localhost",
+            "https://tauri.localhost",
+        ] {
             let c = permitir(Some(origem)).unwrap();
             assert_eq!(c[0], ("access-control-allow-origin", origem.to_string()));
             assert_eq!(c[1].0, "vary");

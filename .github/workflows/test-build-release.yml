@@ -91,15 +91,11 @@ jobs:
           CHROME=$(command -v google-chrome || command -v google-chrome-stable) python3 tests/test_desktop_play.py
 
   package:
-    strategy:
-      fail-fast: false
-      matrix:
-        # macos-15 em vez de macos-latest: ver specs/bugs/BUG-006
-        os: [macos-15, windows-latest]
-    runs-on: ${{ matrix.os }}
-    # o runner do macOS não é atribuído (BUG-006, aberto): o job não bloqueia o PR até o
-    # .dmg existir; o artefato ausente é rastreado pelo BUG-006 e pela evidência de e05s01
-    continue-on-error: ${{ matrix.os == 'macos-15' }}
+    # Windows: instaladores (.msi/.exe) e o smoke da janela real do WebView2.
+    # O macOS não entra nesta matriz: o runner macOS não é atribuído nesta conta (BUG-006) e o
+    # job ficava 15 min na fila e era cancelado, derrubando o run. Ligue o job de baixo com
+    #   gh variable set MACOS_CI --body 1
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
@@ -112,24 +108,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Instaladores (.dmg/.app no macOS, .msi/.exe no Windows), sem assinatura
+      - name: Instaladores do Windows (.msi/.exe), sem assinatura
         run: |
           pnpm --dir desktop install --frozen-lockfile
           pnpm --dir desktop build
       - uses: actions/upload-artifact@v4
         with:
-          name: tvcomum-${{ runner.os }}
+          name: tvcomum-Windows
           if-no-files-found: error
           path: |
-            desktop/src-tauri/target/release/bundle/dmg/*.dmg
             desktop/src-tauri/target/release/bundle/msi/*.msi
             desktop/src-tauri/target/release/bundle/nsis/*.exe
       - uses: actions/setup-python@v5
-        if: runner.os == 'Windows'
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Smoke na janela real do WebView2
-        if: runner.os == 'Windows'
         env:
           PYTHONUTF8: '1'
         run: |
@@ -138,7 +131,35 @@ jobs:
           pnpm --dir desktop build --no-bundle --features smoke-cdp
           python tests/test_webview2.py desktop/src-tauri/target/release/tvcomum-desktop.exe
       - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Windows'
+        if: always()
         with:
           name: tvcomum-webview2-tela
           path: tests/shots/webview2_home.png
+
+  package-macos:
+    # Desligado por padrão: ver BUG-006 (o runner macOS não é atribuído nesta conta).
+    if: vars.MACOS_CI == '1'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Instaladores do macOS (.app/.dmg), sem assinatura
+        run: |
+          pnpm --dir desktop install --frozen-lockfile
+          pnpm --dir desktop build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tvcomum-macOS
+          if-no-files-found: error
+          path: |
+            desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/release/bundle/macos/*.app

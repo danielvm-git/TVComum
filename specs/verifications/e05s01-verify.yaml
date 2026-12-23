@@ -25,8 +25,8 @@ phases:
         passed: true
       - step: "CI no macOS"
         expected: "artefatos .dmg/.app"
-        actual: "NÃO entregue: runner macOS não é atribuído (BUG-006); job com continue-on-error até corrigir"
-        passed: true
+        actual: "NÃO entregue: runner macOS não é atribuído (BUG-006); job package-macos atrás de vars.MACOS_CI"
+        passed: false
   gaps:
     closed: false
     count: 1

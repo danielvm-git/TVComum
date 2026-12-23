@@ -20,10 +20,11 @@ aviso de falta de capacidade nos runners macOS arm64. Não há erro no código.
    hosted even after multiple attempts`.
 
 ## Situação atual
-O job do macOS está com `continue-on-error: ${{ matrix.os == 'macos-15' }}` no workflow para não
-travar os demais checks enquanto o BUG estiver aberto. **O `.dmg`/`.app` ainda não foi produzido
-pelo CI** — quem precisar do instalador macOS hoje usa `pnpm --dir desktop build` local (foi
-assim que o `TVComum.app` foi gerado em 2026-12-22).
+O job do macOS saiu da matriz: virou `package-macos` com `if: vars.MACOS_CI == '1'`
+(desligado por padrão). Para tentar de novo:
+`gh variable set MACOS_CI --body 1`. Enquanto isso o run diário fica verde com Windows + testes.
+**O `.dmg`/`.app` ainda não foi produzido pelo CI** — quem precisar do instalador macOS hoje usa
+`pnpm --dir desktop build` local (foi assim que o `TVComum.app` foi gerado em 2026-12-22).
 
 ## Verificação (para fechar)
 `package (macos-15)` verde (ou rótulo que seja atribuído) e o artefato `tvcomum-macOS` publicado.

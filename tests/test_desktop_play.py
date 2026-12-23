@@ -122,11 +122,15 @@ try:
         pg.wait_for_timeout(1500)
         check('PageUp troca para o próximo canal e ele toca',
               'Canal Dois' in texto('.live-info') and tocando(), texto('.live-info'))
+        pg.keyboard.press('PageDown')
+        pg.wait_for_timeout(1500)
+        check('PageDown volta para o canal anterior e ele toca',
+              'Canal Claro' in texto('.live-info') and tocando(), texto('.live-info'))
         clicar('[data-key="fav"]')
         voltar_para_home()
         fileiras = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.screen:not([hidden]) .shelf')]"
                                ".map(s => [s.querySelector('.shelf-title').textContent, s.textContent]))")
-        check('favorito aparece em Favoritos', 'Canal Dois' in fileiras.get('Favoritos', ''))
+        check('favorito aparece em Favoritos', 'Canal Claro' in fileiras.get('Favoritos', ''))
         check('assistidos aparecem em recentes', 'Canal Claro' in fileiras.get('Assistidos recentemente', ''))
 
         # e03 — filtros, rádio e busca
@@ -136,6 +140,9 @@ try:
         clicar('[data-key="f:cc:pt"]')
         check('o filtro por país reduz a lista', antes.startswith('3 canais') and texto('.list-sub').startswith('1 canal'),
               (antes, texto('.list-sub')))
+        clicar('[data-key="f:cat:news"]')
+        check('filtro combinado (país + categoria) mantém só quem casa com os dois',
+              texto('.list-sub').startswith('1 canal') and 'Notícias' in texto('.list-sub'), texto('.list-sub'))
         voltar_para_home()
         clicar('[data-key="tab:radio"]', 1500)
         cartao('Radio Samba')

@@ -1,7 +1,11 @@
 id: e03
 title: Rádio, busca e filtros no desktop (S3)
+wsjf: 5.0
+sequence: 3
 total_bcps: 5
 status: done
+bcp_method: estimativa do plano (SCOPE_LATEST.yaml); sem recontagem 13d como a e01
+spec_format: formato compacto (fatia pequena; exceção registrada em specs/state.yaml)
 stories:
 - id: e03s01
   title: Rádio, busca e filtros no desktop

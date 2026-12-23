@@ -33,7 +33,9 @@ pub async fn ler_ate_com_prazo<S, E>(
 where
     S: futures_util::Stream<Item = Result<axum::body::Bytes, E>> + Unpin,
 {
-    tokio::time::timeout(prazo, ler_ate(fluxo, buf, limite)).await.ok()
+    tokio::time::timeout(prazo, ler_ate(fluxo, buf, limite))
+        .await
+        .ok()
 }
 
 /// Parâmetros extras preservados ao reembrulhar URLs de sub-playlists e segmentos.
@@ -90,25 +92,46 @@ pub fn reescrever(texto: &str, url_final: &Url, base: &str, extras: &Extras) -> 
 
 /// Traduz uma linha: diretiva HLS reescreve `URI="..."`; endereço é reembrulhado (`playlist` diz
 /// se a linha seguinte é uma playlist, o que liga `hls=1`).
-fn linha_reescrita(linha: &str, proxima: bool, url_final: &Url, base: &str, extras: &Extras) -> (String, bool) {
+fn linha_reescrita(
+    linha: &str,
+    proxima: bool,
+    url_final: &Url,
+    base: &str,
+    extras: &Extras,
+) -> (String, bool) {
     let aparada = linha.trim();
     if aparada.is_empty() {
-        return (linha.to_string(), false);
+        return (linha.to_string(), proxima);
     }
     if aparada.starts_with('#') {
-        let aninhada = aparada.starts_with("#EXT-X-MEDIA") || aparada.starts_with("#EXT-X-I-FRAME-STREAM-INF");
-        return (reescrever_uris_tag(linha, url_final, base, extras, aninhada), aparada.starts_with("#EXT-X-STREAM-INF"));
+        let aninhada =
+            aparada.starts_with("#EXT-X-MEDIA") || aparada.starts_with("#EXT-X-I-FRAME-STREAM-INF");
+        return (
+            reescrever_uris_tag(linha, url_final, base, extras, aninhada),
+            aparada.starts_with("#EXT-X-STREAM-INF"),
+        );
     }
-    (resolver_e_embrulhar(aparada, url_final, base, extras, proxima), false)
+    (
+        resolver_e_embrulhar(aparada, url_final, base, extras, proxima),
+        false,
+    )
 }
 
 /// Substitui ocorrências de `URI="..."` em diretivas HLS (`#EXT-X-KEY`, `#EXT-X-MEDIA`, etc.).
-fn reescrever_uris_tag(linha: &str, url_final: &Url, base: &str, extras: &Extras, eh_hls: bool) -> String {
+fn reescrever_uris_tag(
+    linha: &str,
+    url_final: &Url,
+    base: &str,
+    extras: &Extras,
+    eh_hls: bool,
+) -> String {
     let mut out = String::with_capacity(linha.len());
     let mut resto = linha;
     while let Some((antes, valor, apos)) = cortar_uri(resto) {
         out.push_str(antes);
-        out.push_str(&resolver_e_embrulhar(valor, url_final, base, extras, eh_hls));
+        out.push_str(&resolver_e_embrulhar(
+            valor, url_final, base, extras, eh_hls,
+        ));
         out.push('"');
         resto = apos;
     }
@@ -167,15 +190,22 @@ mod testes {
     #[test]
     fn detecta_playlist_hls_e_ignora_lista_m3u_ou_binario() {
         assert!(eh_playlist(b"#EXTM3U\n#EXT-X-VERSION:3\nseg.ts\n"));
-        assert!(eh_playlist(b"\xef\xbb\xbf  \n#EXTM3U\n#EXT-X-TARGETDURATION:6\n"));
-        assert!(!eh_playlist(b"#EXTM3U\n#EXTINF:-1,Canal\nhttps://a/b.m3u8\n"));
+        assert!(eh_playlist(
+            b"\xef\xbb\xbf  \n#EXTM3U\n#EXT-X-TARGETDURATION:6\n"
+        ));
+        assert!(!eh_playlist(
+            b"#EXTM3U\n#EXTINF:-1,Canal\nhttps://a/b.m3u8\n"
+        ));
         assert!(!eh_playlist(b"G@\x00\x12binario mpegts"));
     }
 
     #[test]
     fn reescreve_master_com_relativo_absoluto_e_uri_em_tag() {
         let base_url = Url::parse("https://cdn.example/live/master.m3u8").unwrap();
-        let extras = Extras { ua: Some("Agente".into()), referencia: Some("https://ref.test/".into()) };
+        let extras = Extras {
+            ua: Some("Agente".into()),
+            referencia: Some("https://ref.test/".into()),
+        };
         let texto = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,URI=\"audio/pt.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n";
         let out = reescrever(texto, &base_url, "http://127.0.0.1:9999", &extras);
         assert!(out.contains("URI=\"http://127.0.0.1:9999/p?u=https%3A%2F%2Fcdn.example%2Flive%2Faudio%2Fpt.m3u8&ua=Agente&ref=https%3A%2F%2Fref.test%2F&hls=1\""), "{out}");
@@ -185,11 +215,19 @@ mod testes {
     #[test]
     fn reescreve_media_sem_marcar_segmento_ts_como_hls() {
         let base_url = Url::parse("https://cdn.example/live/low/index.m3u8").unwrap();
-        let extras = Extras { ua: None, referencia: None };
+        let extras = Extras {
+            ua: None,
+            referencia: None,
+        };
         let texto = "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:4,\nseg1.ts\n";
         let out = reescrever(texto, &base_url, "http://127.0.0.1:9999", &extras);
         assert!(out.contains("URI=\"http://127.0.0.1:9999/p?u=https%3A%2F%2Fcdn.example%2Flive%2Flow%2Fkey.bin\""), "{out}");
-        assert!(out.contains("\nhttp://127.0.0.1:9999/p?u=https%3A%2F%2Fcdn.example%2Flive%2Flow%2Fseg1.ts\n"), "{out}");
+        assert!(
+            out.contains(
+                "\nhttp://127.0.0.1:9999/p?u=https%3A%2F%2Fcdn.example%2Flive%2Flow%2Fseg1.ts\n"
+            ),
+            "{out}"
+        );
         assert!(!out.contains("hls=1"), "{out}");
     }
 }

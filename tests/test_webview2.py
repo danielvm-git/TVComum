@@ -7,6 +7,7 @@ Rode (Windows):  python tests/test_webview2.py caminho\\para\\tvcomum-desktop.ex
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,11 +16,16 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _check import check, finish
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
 from playwright.sync_api import sync_playwright
 
+if len(sys.argv) < 2:
+    sys.exit('uso: python tests/test_webview2.py <caminho do tvcomum-desktop.exe>')
 exe = os.path.abspath(sys.argv[1])
 # pasta de dados própria: o Chromium recente ignora a porta de depuração na pasta padrão
-app = subprocess.Popen([exe], env=dict(os.environ, WEBVIEW2_USER_DATA_FOLDER=tempfile.mkdtemp()))
+PERFIL = tempfile.mkdtemp(prefix='tvcomum-webview2-')
+app = subprocess.Popen([exe], env=dict(os.environ, WEBVIEW2_USER_DATA_FOLDER=PERFIL))
 
 
 def processos():
@@ -68,10 +74,14 @@ try:
                 carregou = True
             except Exception:
                 carregou = False
-            os.makedirs('tests/shots', exist_ok=True)
-            pg.screenshot(path='tests/shots/webview2_home.png')
-            check('a Home mostra canais vindos da ponte', carregou,
-                  (pg.url, pg.evaluate('document.body.innerText.slice(0, 300)'), avisos[:3]))
+            os.makedirs(os.path.join(ROOT, 'shots'), exist_ok=True)
+            pg.screenshot(path=os.path.join(ROOT, 'shots', 'webview2_home.png'))
+            try:
+                texto = pg.evaluate('document.body.innerText.slice(0, 300)')
+            except Exception as e:  # diagnóstico nunca deve derrubar o teste
+                texto = 'erro ao ler o texto: %s' % e
+            check('a Home mostra canais vindos da ponte', carregou, (pg.url, texto, avisos[:3]))
 finally:
     app.kill()
+    shutil.rmtree(PERFIL, ignore_errors=True)
 finish([])

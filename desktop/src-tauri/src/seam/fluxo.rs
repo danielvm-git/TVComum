@@ -17,7 +17,10 @@ pub struct Vaga {
 impl Vaga {
     /// Reserva uma vaga do semáforo com o prazo de cliente dado (ou `None` se não houver).
     pub fn pegar(vagas: &Arc<Semaphore>, prazo: Duration) -> Option<Vaga> {
-        vagas.clone().try_acquire_owned().ok().map(|p| Vaga { _permissao: p, prazo })
+        vagas.clone().try_acquire_owned().ok().map(|p| Vaga {
+            _permissao: p,
+            prazo,
+        })
     }
 }
 
@@ -42,12 +45,18 @@ where
     let inicio = (!prefixo.is_empty()).then(|| Ok(axum::body::Bytes::from(prefixo)));
     let fluxo = stream::iter(inicio).chain(fluxo.map(|r| r.map_err(std::io::Error::other)));
     tokio::spawn(tarefa_de_envio(fluxo, envio, vaga));
-    stream::unfold(recebe, |mut r| async move { r.recv().await.map(|p| (p, r)) })
+    stream::unfold(
+        recebe,
+        |mut r| async move { r.recv().await.map(|p| (p, r)) },
+    )
 }
 
 /// Empurra os pedaços para o cliente até o fluxo acabar, o cliente fechar ou o prazo vencer.
-async fn tarefa_de_envio<S>(fluxo: S, envio: mpsc::Sender<Result<axum::body::Bytes, std::io::Error>>, vaga: Vaga)
-where
+async fn tarefa_de_envio<S>(
+    fluxo: S,
+    envio: mpsc::Sender<Result<axum::body::Bytes, std::io::Error>>,
+    vaga: Vaga,
+) where
     S: futures_util::Stream<Item = Result<axum::body::Bytes, std::io::Error>>,
 {
     let mut fluxo = std::pin::pin!(fluxo);

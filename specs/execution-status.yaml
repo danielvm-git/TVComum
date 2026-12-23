@@ -1,3 +1,6 @@
+# Story done/todo source of truth — populated by plan-work / build-epic.
+# BCPs recontados pelo motor BCP 13 dimensões (ciandt-oss/bcp-agent);
+# memória de cálculo em specs/verifications/BCP-e01-2026-12-22.md.
 development_status:
   e01: done
   e01s01: done

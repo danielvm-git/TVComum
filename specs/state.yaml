@@ -72,3 +72,6 @@ handoff:
   context: 'S1 (e01) implementada, verificada e revisada; PR #1 aberta no fork (danielvm-git/TVComum main <- feat/desktop) com CI verde. BUG-001..004
     corrigidos e no mesmo PR. Falta mergear a PR; fatias S2-S5 entregues no branch claude/project-thread-a1qcbr (e02-e04 done; e05 in_progress: falta .dmg do macOS, BUG-006); S6 (Linux) ainda sem capsule.'
 bug_cycle: null
+
+notes:
+  spec_format_e02_e05: "specs das fatias S2–S5 em formato compacto (contexto/valor/requisitos/AC), aceitas como exceção; a e01 segue o countable-story-format completo"
