@@ -2,6 +2,7 @@
 //! TVComum desktop — casca Tauri v2 + ponte loopback (fatia S1).
 pub mod seam;
 
+use tauri::window::Color;
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 /// Sobe a ponte em 127.0.0.1:<porta efêmera> e abre a janela principal injetando o endereço.
@@ -13,6 +14,7 @@ pub fn executar() {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("TVComum")
                 .inner_size(1280.0, 720.0)
+                .background_color(Color(0, 0, 0, 255))
                 .initialization_script(script.clone())
                 .build()?;
             Ok(())

@@ -7,6 +7,7 @@
 
 pub mod cors;
 pub mod fetch;
+pub mod hls;
 pub mod servidor;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};

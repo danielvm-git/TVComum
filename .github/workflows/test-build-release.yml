@@ -65,10 +65,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri
-      - name: Dependências do Tauri (WebKitGTK)
+      - name: Dependências do Tauri (WebKitGTK) e ffmpeg (vídeo falso do smoke)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev librsvg2-dev patchelf ffmpeg
       - run: pip install -r requirements.txt
       - name: Clippy do seam
         run: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings

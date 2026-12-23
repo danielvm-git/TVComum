@@ -37,9 +37,17 @@ except ImportError:
     sys.exit('falta o playwright: rode "python3 -m pip install playwright" (ou use o .venv do repo)')
 
 # PNG 1x1 vermelho válido (Image.new('RGBA',(1,1),(200,30,30,255)) salvo em PNG)
+def video_falso():
+    """Lê tests/video.mp4 (gera com make_assets.py se faltar)."""
+    fp = os.path.join(ROOT, 'video.mp4')
+    if not os.path.isfile(fp):
+        subprocess.run([sys.executable, os.path.join(ROOT, 'make_assets.py')], check=True, cwd=ROOT)
+    with open(fp, 'rb') as f:
+        return f.read()
+
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGM4ISf3HwAEugIEPlcfxwAAAABJRU5ErkJggg==')
 
-counts = {'m3u': 0}
+counts = {'m3u': 0, 'hls': []}
 
 
 def m3u(path):
@@ -49,7 +57,8 @@ def m3u(path):
     for i in range(8):
         linhas.append('#EXTINF:-1 tvg-id="%s%d.br" tvg-logo="https://logos.test/%d.png" group-title="News",Canal %s %d'
                       % (slug, i, i % 4, slug[:8], i))
-        linhas.append('https://stream.test/ok/%s%d.mp4' % (slug, i))
+        url = 'https://stream.test/hls/master.m3u8' if i == 0 else 'https://stream.test/ok/%s%d.mp4' % (slug, i)
+        linhas.append(url)
     return '\n'.join(linhas) + '\n'
 
 
@@ -74,6 +83,16 @@ class Stub(http.server.BaseHTTPRequestHandler):
                               'application/json')
         if caminho.endswith('.png'):
             return self._send(200, PNG, 'image/png')
+        if caminho.startswith('/hls/'):
+            counts['hls'].append(caminho)
+            fp = os.path.join(ROOT, 'hls', caminho[5:])
+            if os.path.isfile(fp):
+                ct = ('application/vnd.apple.mpegurl' if fp.endswith('.m3u8')
+                      else 'text/vtt' if fp.endswith('.vtt') else 'video/mp2t')
+                with open(fp, 'rb') as f:
+                    return self._send(200, f.read(), ct)
+        if caminho.endswith('.mp4'):
+            return self._send(200, VIDEO, 'video/mp4')
         if caminho == '/index.m3u':
             return self._send(200, m3u('index'), 'audio/x-mpegurl')
         return self._send(404, '')
@@ -118,6 +137,7 @@ def garantir_binario():
 
 
 stub_ip = os.environ.get('DESKTOP_STUB_IP') or ('127.0.0.2' if pode_escutar('127.0.0.2') else '127.0.0.1')
+VIDEO = video_falso()
 stub = http.server.ThreadingHTTPServer((stub_ip, 0), Stub)
 stub_porta = stub.server_address[1]
 threading.Thread(target=stub.serve_forever, daemon=True).start()
@@ -125,8 +145,10 @@ threading.Thread(target=stub.serve_forever, daemon=True).start()
 binario = garantir_binario()
 ambiente = dict(os.environ,
                 TVCOMUM_PONTE_TEST_PUBLIC=stub_ip,
-                TVCOMUM_PONTE_TEST_MAP='https://iptv-org.github.io=http://%s:%d,https://logos.test=http://%s:%d'
-                                       % (stub_ip, stub_porta, stub_ip, stub_porta))
+                TVCOMUM_PONTE_TEST_MAP=('https://iptv-org.github.io=http://%s:%d,'
+                                        'https://logos.test=http://%s:%d,'
+                                        'https://stream.test=http://%s:%d')
+                                       % (stub_ip, stub_porta, stub_ip, stub_porta, stub_ip, stub_porta))
 ponte = subprocess.Popen([binario], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=ambiente)
 base = ponte.stdout.readline().strip()
 print('nota: Chrome roda com --disable-features=LocalNetworkAccessChecks (T-15); sem isso o XHR de')
@@ -228,6 +250,68 @@ try:
         check('o palco reescala quando a janela muda de tamanho',
               zoom_depois and abs(float(zoom_depois) - esperado) < 0.01 and zoom_depois != zoom_antes,
               (zoom_antes, zoom_depois, esperado))
+
+        # ...e com a janela grande (aqui 1920x1080) um canal abre e toca, com o palco no lugar
+        tecla('Escape', 400)
+        pg.wait_for_timeout(300)
+        alvo = pg.evaluate("(() => { const c = document.querySelector('.screen:not([hidden]) .lcard');"
+                           " if (!c) return null; const k = c.getAttribute('data-key') || ''; c.click(); return k; })()")
+        print('canal clicado:', alvo)
+        pg.wait_for_timeout(2500)
+        pg.screenshot(path=os.path.join(OUT, 'desktop_03_canal.png'))
+        estado = pg.evaluate("(() => { const v = document.querySelector('video'); const p = document.querySelector('.player');"
+                             " return { video: !!v, t: v ? v.currentTime : -1, pausado: v ? v.paused : null,"
+                             " src: v ? (v.currentSrc || v.getAttribute('src') || '') : '',"
+                             " hlsSuportado: !!(window.Hls && window.Hls.isSupported()),"
+                             " erro: v && v.error ? v.error.code : 0, player: !!p,"
+                             " largura: p ? Math.round(p.getBoundingClientRect().width) : 0 }; })()")
+        hls_vistos = list(counts['hls'])
+        print('canal:', estado, '| hls:', hls_vistos[:4])
+        check('canal HLS carrega master e sub-playlist relativa pela ponte',
+              '/hls/master.m3u8' in hls_vistos and '/hls/stream_0.m3u8' in hls_vistos, hls_vistos)
+        check('canal HLS usa hls.js quando Hls.isSupported() é verdadeiro',
+              (not estado['hlsSuportado']) or estado['src'].startswith('blob:'), estado['src'])
+        check('Enter no canal abre o player e o vídeo toca', estado['video'] and estado['t'] > 0.2 and not estado['pausado'], estado)
+        check('o player ocupa a janela redimensionada (960 px)', estado['largura'] == 960, estado['largura'])
+        check('o fundo do modo tocando é preto (sem branco do WebView)',
+              pg.evaluate("(() => { const p = document.querySelector('.player');"
+                          " return p ? getComputedStyle(p).backgroundColor : ''; })()") == 'rgb(0, 0, 0)')
+        tecla('Escape', 300)   # primeiro Esc esconde o OSD, o segundo sai do player (igual à TV)
+        tecla('Escape', 600)
+        voltou = pg.evaluate("(() => ({ tela: (document.querySelector('.screen:not([hidden])') || {}).className || '',"
+                             " zoom: document.getElementById('stage').style.zoom,"
+                             " home: !!document.querySelector('.screen:not([hidden]) .shelf-title') }))()")
+        print('depois do Escape:', voltou)
+        check('Escape volta para a Home no tamanho novo',
+              voltou['home'] and abs(float(voltou['zoom'] or 0) - 0.5) < 0.01, voltou)
+
+        # janela mais larga que 16:9 (1280x540): o palco fica centralizado, sobra igual dos dois lados
+        pg.set_viewport_size({'width': 1280, 'height': 540})
+        pg.wait_for_timeout(400)
+        centro = pg.evaluate("(() => { const s = document.getElementById('stage');"
+                             " const r = s.getBoundingClientRect();"
+                             " return { esq: Math.round(r.left), dir: Math.round(1280 - r.right), zoom: s.style.zoom }; })()")
+        check('em janela mais larga que 16:9 o palco fica centralizado',
+              abs(centro['esq'] - centro['dir']) <= 2 and centro['esq'] > 100, centro)
+
+        # BUG-004: roda do mouse rola a Home (o app só rolava pelo foco das setas)
+        tecla('Escape', 200)
+        pg.evaluate("document.querySelector('.screen:not([hidden]) .scroller').setAttribute('data-y', '0')")
+        antes_y = pg.evaluate("document.getElementById('stage').querySelector('.screen:not([hidden]) .scroller').getAttribute('data-y')")
+        pg.mouse.move(300, 300)
+        pg.mouse.wheel(0, 400)
+        pg.wait_for_timeout(300)
+        depois = pg.evaluate("(() => { const sc = document.querySelector('.screen:not([hidden]) .scroller');"
+                             " return { y: +(sc.getAttribute('data-y') || 0), t: sc.style.transform || sc.style.webkitTransform }; })()")
+        check('roda do mouse rola a tela',
+              depois['y'] > 0 and ('-' + str(depois['y']) + 'px') in (depois['t'] or ''),
+              (antes_y, depois))
+
+        # janela de novo em 1280x720: o zoom volta ao de abertura
+        pg.set_viewport_size({'width': 1280, 'height': 720})
+        pg.wait_for_timeout(400)
+        zoom_volta = pg.evaluate("document.getElementById('stage').style.zoom")
+        check('o palco volta ao zoom de 1280x720', abs(float(zoom_volta) - 1280 / 1920) < 0.01, zoom_volta)
         br.close()
 finally:
     ponte.kill()

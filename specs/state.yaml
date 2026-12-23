@@ -80,5 +80,5 @@ bug_cycle:
   - 2
   - 3
   - 4
-  bug_id: BUG-001
+  bug_id: BUG-002
   handoff: release-branch

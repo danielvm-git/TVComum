@@ -287,15 +287,57 @@ fn range_vai_para_midia() {
     assert_eq!(r.corpo.len(), 10);
 }
 
-// scenario: SC-e01s02-P1-08
+// scenario: SC-e01s02-P1-08 (atualizado em BUG-002: reescrita HLS ativa na ponte)
 #[test]
-fn servidor_hls_passa_intacto() {
+fn servidor_hls_reescreve_master_e_media_playlists() {
     let ctx = ctx();
-    let url = format!("{}&hls=1", up(ctx, "/master.m3u8").replace(':', "%3A").replace('/', "%2F"));
-    let r = pedir("GET", &ctx.base, &format!("/p?u={url}"), &[]);
-    assert_eq!(r.status, 200);
-    assert!(r.corpo.starts_with("#EXTM3U"), "{}", r.corpo);
-    assert!(r.corpo.contains("low.m3u8"), "{}", r.corpo);
+    let master = up(ctx, "/live/master.m3u8");
+    let caminho = format!("/p?u={}&ua=AgenteX&ref={}&hls=1", enc(&master), enc("https://ref.test/"));
+    let r = pedir("GET", &ctx.base, &caminho, &[("Origin", "tauri://localhost"), ("Range", "bytes=0-10")]);
+    assert_eq!(r.status, 200, "{}", r.corpo);
+    assert_eq!(r.cabecalho("content-type").as_deref(), Some("application/vnd.apple.mpegurl"));
+    assert_eq!(r.cabecalho("cache-control").as_deref(), Some("no-cache"));
+    assert_eq!(r.cabecalho("access-control-allow-origin").as_deref(), Some("tauri://localhost"));
+    assert!(!r.corpo.contains("#EXT-X-TEST-RANGE"), "Range não deve ir para playlist HLS: {}", r.corpo);
+    assert!(r.corpo.contains(&format!("URI=\"{}/p?", ctx.base)), "URI de EXT-X-MEDIA não reescrita: {}", r.corpo);
+    let entradas: Vec<&str> = r.corpo.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    assert_eq!(entradas.len(), 2, "{}", r.corpo);
+    for e in &entradas {
+        assert!(e.starts_with(&format!("{}/p?", ctx.base)), "{e}");
+        assert!(e.contains("hls=1"), "{e}");
+        assert!(e.contains("ua=AgenteX"), "{e}");
+        assert!(e.contains("ref=https%3A%2F%2Fref.test%2F"), "{e}");
+    }
+    let baixa = entradas[0].strip_prefix(&ctx.base).expect("mesma base");
+    let rm = pedir("GET", &ctx.base, baixa, &[("Origin", "tauri://localhost")]);
+    assert_eq!(rm.status, 200, "{}", rm.corpo);
+    assert!(rm.corpo.contains(&format!("URI=\"{}/p?", ctx.base)), "URI de chave não reescrita: {}", rm.corpo);
+    let seg = rm.corpo.lines().find(|l| !l.is_empty() && !l.starts_with('#')).expect("segmento");
+    assert!(seg.starts_with(&format!("{}/p?", ctx.base)), "{seg}");
+    assert!(seg.contains(&enc(&up(ctx, "/live/low/seg1.ts"))), "{seg}");
+    assert!(!seg.contains("hls=1"), "segmento .ts não deve levar hls=1: {seg}");
+}
+
+#[test]
+fn servidor_hls_usa_url_final_apos_redirecionamento() {
+    let ctx = ctx();
+    let destino = up(ctx, "/live/master.m3u8");
+    let url = format!("{}?to={}", up(ctx, "/go"), enc(&destino));
+    let r = pedir("GET", &ctx.base, &format!("/p?u={}&hls=1", enc(&url)), &[]);
+    assert_eq!(r.status, 200, "{}", r.corpo);
+    assert!(r.corpo.contains(&enc(&up(ctx, "/live/low/index.m3u8"))), "deveria resolver contra url final: {}", r.corpo);
+}
+
+#[test]
+fn servidor_lista_m3u_e_binario_com_hls_passam_intactos() {
+    let ctx = ctx();
+    let rl = p(ctx, &up(ctx, "/list.m3u"));
+    assert_eq!(rl.status, 200);
+    assert!(rl.corpo.contains("https://cdn.example/c1/index.m3u8"), "lista .m3u não pode ser reescrita: {}", rl.corpo);
+    assert!(!rl.corpo.contains(&format!("{}/p?", ctx.base)), "{}", rl.corpo);
+    let rb = pedir("GET", &ctx.base, &format!("/p?u={}&hls=1", enc(&up(ctx, "/hls/stream.ts"))), &[]);
+    assert_eq!(rb.status, 200);
+    assert_eq!(rb.corpo.len(), 80 * 1024, "stream binário com hls=1 foi cortado");
 }
 
 // scenario: SC-e01s02-P1-07

@@ -1,22 +1,29 @@
-//! Servidor HTTP loopback da ponte: rotas `/p`, `/`, OPTIONS e erros em texto puro.
+//! Servidor HTTP loopback da ponte: rotas `/p`, `/`, OPTIONS, reescrita HLS e erros em texto puro.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::{Query, State};
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri};
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
-use futures_util::StreamExt;
+use futures_util::{stream, StreamExt};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::seam::fetch::{self, Busca, Falha};
+use crate::seam::hls::{self, Extras};
 use crate::seam::{cors, host_local, log_json, MAX_CONEXOES};
 
 /// Cabeçalhos de CORS já validados pela allowlist do app.
 type Cors = Vec<(&'static str, String)>;
+
+/// Contexto já conferido na entrada: CORS da origem aceita e base loopback (`http://<Host>`).
+struct Cliente {
+    cors: Cors,
+    base: String,
+}
 
 #[derive(Clone)]
 struct Estado {
@@ -34,13 +41,14 @@ pub fn aplicacao() -> Router {
 }
 
 async fn raiz(cabecalhos: HeaderMap) -> Response {
-    match cabecalhos_de_cors(&cabecalhos) {
-        Some(cors) => texto_com(StatusCode::OK, "Ponte do desktop no ar.", cors),
+    match conferir_cliente(&cabecalhos) {
+        Some(cli) => texto_com(StatusCode::OK, "Ponte do desktop no ar.", cli.cors),
         None => texto(StatusCode::FORBIDDEN, "pedido recusado"),
     }
 }
 
-async fn nao_encontrado() -> Response {
+async fn nao_encontrado(uri: Uri) -> Response {
+    log_json("warn", "nao_encontrado", uri.path(), Some(404), "caminho");
     texto(StatusCode::NOT_FOUND, "caminho não permitido")
 }
 
@@ -65,7 +73,7 @@ fn texto_com(status: StatusCode, msg: &'static str, cors: Cors) -> Response {
 
 /// `OPTIONS /p`: o preflight que o WebView manda quando o pedido leva `Range` (S2/S4).
 async fn preflight(cabecalhos: HeaderMap) -> Response {
-    let Some(cors) = cabecalhos_de_cors(&cabecalhos) else {
+    let Some(cli) = conferir_cliente(&cabecalhos) else {
         return texto(StatusCode::FORBIDDEN, "pedido recusado");
     };
     let privado = cabecalhos
@@ -73,7 +81,7 @@ async fn preflight(cabecalhos: HeaderMap) -> Response {
         .and_then(|v| v.to_str().ok())
         .map(|v| v.eq_ignore_ascii_case("true"))
         .unwrap_or(false);
-    let mut extras = cors;
+    let mut extras = cli.cors;
     extras.push(("access-control-allow-methods", "GET, HEAD, OPTIONS".to_string()));
     extras.push(("access-control-allow-headers", "Range".to_string()));
     if privado {
@@ -88,26 +96,34 @@ async fn ponte(
     Query(q): Query<HashMap<String, String>>,
     cabecalhos: HeaderMap,
 ) -> Response {
-    let Some(cab_cors) = cabecalhos_de_cors(&cabecalhos) else {
+    let Some(cli) = conferir_cliente(&cabecalhos) else {
         return texto(StatusCode::FORBIDDEN, "pedido recusado");
     };
     let Some(vaga) = pegar_vaga(&estado) else {
-        return texto_com(StatusCode::SERVICE_UNAVAILABLE, "", cab_cors);
+        return texto_com(StatusCode::SERVICE_UNAVAILABLE, "", cli.cors);
     };
     let verbo = if metodo == Method::HEAD { "HEAD" } else { "GET" };
-    despachar(busca_de(&q), verbo, range_de(&cabecalhos), cab_cors, vaga).await
+    let busca = busca_de(&q);
+    let dica = hls::dica_playlist(&busca.url, q.get("hls").map(String::as_str) == Some("1"));
+    // playlists são sempre pedidas inteiras para poderem ser reescritas
+    let range = if dica { None } else { range_de(&cabecalhos) };
+    despachar(busca, verbo, range, dica, cli, vaga).await
 }
 
 /// Confere `Origin` (allowlist do app) e `Host` (só loopback, obrigatório e único).
-fn cabecalhos_de_cors(cabecalhos: &HeaderMap) -> Option<Cors> {
+fn conferir_cliente(cabecalhos: &HeaderMap) -> Option<Cliente> {
     let origem = cabecalhos.get(header::ORIGIN).and_then(|v| v.to_str().ok());
-    let cors = cors::permitir(origem)?;
+    let Some(cors) = cors::permitir(origem) else {
+        log_json("warn", "recusado", origem.unwrap_or(""), Some(403), "origem");
+        return None;
+    };
     let mut hosts = cabecalhos.get_all(header::HOST).iter();
-    let host = hosts.next()?.to_str().ok()?;
-    if hosts.next().is_some() || !host_local(host) {
+    let host = hosts.next().and_then(|v| v.to_str().ok()).unwrap_or("");
+    if host.is_empty() || hosts.next().is_some() || !host_local(host) {
+        log_json("warn", "recusado", host, Some(403), "host");
         return None;
     }
-    Some(cors)
+    Some(Cliente { cors, base: format!("http://{}", host.trim()) })
 }
 
 /// Pega uma das 24 vagas; sem vaga, loga e devolve `None` (o chamador responde 503).
@@ -135,47 +151,117 @@ fn range_de(cabecalhos: &HeaderMap) -> Option<String> {
     cabecalhos.get(header::RANGE).and_then(|v| v.to_str().ok()).map(str::to_string)
 }
 
-/// Faz a busca e traduz a falha para o texto de erro do contrato (com CORS da origem aceita).
+/// Faz a busca, reescreve se for playlist HLS e traduz falhas para texto puro (com CORS).
 async fn despachar(
     busca: Busca,
     verbo: &str,
     range: Option<String>,
-    cab_cors: Cors,
+    dica: bool,
+    cli: Cliente,
     vaga: OwnedSemaphorePermit,
 ) -> Response {
     let url_log = busca.url.clone();
+    let extras = Extras { ua: busca.ua.clone(), referencia: busca.referencia.clone() };
     match fetch::buscar(busca, verbo, range).await {
         Err(Falha::Recusado) => {
             log_json("warn", "recusado", &url_log, Some(403), "endereco ou esquema");
-            texto_com(StatusCode::FORBIDDEN, "a ponte só busca endereços da internet", cab_cors)
+            texto_com(StatusCode::FORBIDDEN, "a ponte só busca endereços da internet", cli.cors)
         }
         Err(Falha::Rede) => {
             log_json("warn", "falha_busca", &url_log, Some(502), "rede");
-            texto_com(StatusCode::BAD_GATEWAY, "a ponte não conseguiu buscar este endereço", cab_cors)
+            texto_com(StatusCode::BAD_GATEWAY, "a ponte não conseguiu buscar este endereço", cli.cors)
         }
-        Ok(r) => montar(r, verbo == "HEAD", cab_cors, vaga),
+        Ok(r) => entregar(r, verbo == "HEAD", dica, &extras, cli, vaga).await,
     }
 }
 
-/// Corpo da resposta: vazio no HEAD, senão o fluxo do upstream segurando a vaga.
-fn corpo_de(r: fetch::Resposta, eh_head: bool, vaga: OwnedSemaphorePermit) -> Body {
+/// Decide entre reescrever playlist HLS (sniff 64 KiB, teto 8 MiB) ou repassar o fluxo intacto.
+async fn entregar(
+    r: fetch::Resposta,
+    eh_head: bool,
+    dica: bool,
+    extras: &Extras,
+    cli: Cliente,
+    vaga: OwnedSemaphorePermit,
+) -> Response {
+    let talvez = r.status == 200 && !eh_head && (dica || hls::tipo_mpegurl(&r.cabecalhos));
+    if !talvez {
+        return montar(r.status, &r.cabecalhos, r.sem_tamanho, corpo_de(Vec::new(), r.corpo, eh_head, vaga), cli.cors);
+    }
+    entregar_ou_reescrever(r, extras, cli, vaga).await
+}
+
+async fn entregar_ou_reescrever(
+    r: fetch::Resposta,
+    extras: &Extras,
+    cli: Cliente,
+    vaga: OwnedSemaphorePermit,
+) -> Response {
+    let fetch::Resposta { status, cabecalhos, corpo, sem_tamanho, url_final } = r;
+    let mut fluxo = corpo.bytes_stream();
+    let mut buf = Vec::new();
+    let mut terminou = hls::ler_ate(&mut fluxo, &mut buf, hls::SNIFF).await;
+    if hls::eh_playlist(&buf) {
+        if !terminou {
+            terminou = hls::ler_ate(&mut fluxo, &mut buf, hls::MAX_PLAYLIST + 1).await;
+        }
+        if terminou && buf.len() <= hls::MAX_PLAYLIST {
+            let reescrita = hls::reescrever(&String::from_utf8_lossy(&buf), &url_final, &cli.base, extras);
+            return resposta_hls(reescrita, cli.cors);
+        }
+    }
+    let corpo_final = Body::from_stream(combinar_fluxo(buf, fluxo, vaga));
+    montar(status, &cabecalhos, sem_tamanho, corpo_final, cli.cors)
+}
+
+fn resposta_hls(corpo: String, cab_cors: Cors) -> Response {
+    let bytes = corpo.into_bytes();
+    let tam = bytes.len().to_string();
+    let mut r = Response::new(Body::from(bytes));
+    *r.status_mut() = StatusCode::OK;
+    let h = r.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/vnd.apple.mpegurl"));
+    if let Ok(v) = HeaderValue::from_str(&tam) {
+        h.insert(header::CONTENT_LENGTH, v);
+    }
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    aplicar_cors(h, cab_cors);
+    r
+}
+
+/// Corpo da resposta: vazio no HEAD, senão o prefixo já lido seguido do resto do upstream.
+fn corpo_de(prefixo: Vec<u8>, corpo: reqwest::Response, eh_head: bool, vaga: OwnedSemaphorePermit) -> Body {
     if eh_head {
         return Body::empty();
     }
-    Body::from_stream(r.corpo.bytes_stream().map(move |pedaco| {
+    Body::from_stream(combinar_fluxo(prefixo, corpo.bytes_stream(), vaga))
+}
+
+fn combinar_fluxo<S>(
+    prefixo: Vec<u8>,
+    fluxo: S,
+    vaga: OwnedSemaphorePermit,
+) -> impl futures_util::Stream<Item = Result<axum::body::Bytes, std::io::Error>>
+where
+    S: futures_util::Stream<Item = Result<axum::body::Bytes, reqwest::Error>> + Send + 'static,
+{
+    let inicio = if prefixo.is_empty() {
+        Vec::new()
+    } else {
+        vec![Ok(axum::body::Bytes::from(prefixo))]
+    };
+    stream::iter(inicio).chain(fluxo.map(move |pedaco| {
         let _ = &vaga;
         pedaco.map_err(std::io::Error::other)
     }))
 }
 
-fn montar(r: fetch::Resposta, eh_head: bool, cab_cors: Cors, vaga: OwnedSemaphorePermit) -> Response {
-    let status = StatusCode::from_u16(r.status).unwrap_or(StatusCode::BAD_GATEWAY);
-    let sem_tamanho = r.sem_tamanho;
-    let cabecalhos = r.cabecalhos.clone();
-    let mut resposta = Response::new(corpo_de(r, eh_head, vaga));
+fn montar(status_u16: u16, cabecalhos: &[(String, String)], sem_tamanho: bool, corpo: Body, cab_cors: Cors) -> Response {
+    let status = StatusCode::from_u16(status_u16).unwrap_or(StatusCode::BAD_GATEWAY);
+    let mut resposta = Response::new(corpo);
     *resposta.status_mut() = status;
     let h = resposta.headers_mut();
-    aplicar_cabecalhos(h, &cabecalhos);
+    aplicar_cabecalhos(h, cabecalhos);
     aplicar_cors(h, cab_cors);
     if sem_tamanho {
         h.insert(header::CONNECTION, HeaderValue::from_static("close"));

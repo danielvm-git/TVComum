@@ -29,6 +29,7 @@ pub struct Resposta {
     pub cabecalhos: Vec<(String, String)>,
     pub corpo: reqwest::Response,
     pub sem_tamanho: bool,
+    pub url_final: Url,
 }
 
 /// O que fazer depois de um salto: parar com a resposta ou seguir o redirecionamento.
@@ -53,7 +54,7 @@ pub async fn buscar(busca: Busca, verbo: &str, range: Option<String>) -> Result<
     for salto in 0..=MAX_SALTOS {
         let resposta = um_salto(&url, &busca, &pedido).await?;
         match seguinte(&resposta, &url, salto, &pedido)? {
-            Seguinte::Parar => return Ok(montar_resposta(resposta)),
+            Seguinte::Parar => return Ok(montar_resposta(resposta, url)),
             Seguinte::Ir(novo_url, novo_pedido) => {
                 url = novo_url;
                 pedido = novo_pedido;
@@ -83,12 +84,14 @@ async fn um_salto(url: &Url, busca: &Busca, pedido: &Pedido) -> Result<reqwest::
 /// Cliente que só conecta no IP já conferido, mantendo o nome para SNI e certificado.
 /// `no_proxy()` é obrigatório: sem ele o reqwest usa HTTP_PROXY/HTTPS_PROXY do ambiente e quem
 /// resolve o DNS passa a ser o proxy, anulando a fixação de IP (M-01/MF-1 dos revisores).
+/// Usa `connect_timeout` + `read_timeout` (não `.timeout()` total) para não derrubar streams ao vivo.
 fn cliente_fixado(host: &str, endereco: SocketAddr) -> Result<reqwest::Client, Falha> {
     reqwest::Client::builder()
         .no_proxy()
         .redirect(Policy::none())
         .resolve(host, endereco)
-        .timeout(Duration::from_secs(TIMEOUT_UPSTREAM))
+        .connect_timeout(Duration::from_secs(TIMEOUT_UPSTREAM))
+        .read_timeout(Duration::from_secs(TIMEOUT_UPSTREAM))
         .build()
         .map_err(|_| Falha::Rede)
 }
@@ -132,7 +135,7 @@ fn pedido_do_salto(status: u16, pedido: &Pedido) -> Pedido {
 }
 
 /// Monta a resposta da ponte com os cabeçalhos repassados.
-fn montar_resposta(resposta: reqwest::Response) -> Resposta {
+fn montar_resposta(resposta: reqwest::Response, url_final: Url) -> Resposta {
     let status = resposta.status().as_u16();
     let cabecalhos = resposta
         .headers()
@@ -147,7 +150,7 @@ fn montar_resposta(resposta: reqwest::Response) -> Resposta {
         })
         .collect();
     let sem_tamanho = !resposta.headers().contains_key(reqwest::header::CONTENT_LENGTH);
-    Resposta { status, cabecalhos, corpo: resposta, sem_tamanho }
+    Resposta { status, cabecalhos, corpo: resposta, sem_tamanho, url_final }
 }
 
 /// Resolve o host e devolve o IP público que será fixado para este salto.

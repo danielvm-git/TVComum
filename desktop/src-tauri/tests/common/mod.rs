@@ -112,6 +112,29 @@ async fn playlist() -> Response {
     resposta(StatusCode::OK, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n".into(), "application/vnd.apple.mpegurl")
 }
 
+async fn live_master(h: HeaderMap) -> Response {
+    let tem_range = h.contains_key("range");
+    let cab = if tem_range { "#EXT-X-TEST-RANGE:1\n" } else { "" };
+    let corpo = format!(
+        "#EXTM3U\n{cab}#EXT-X-MEDIA:TYPE=AUDIO,URI=\"audio/pt.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\nhttps://cdn.example/hi.m3u8\n"
+    );
+    resposta(StatusCode::OK, corpo, "application/vnd.apple.mpegurl")
+}
+
+async fn live_media() -> Response {
+    let corpo = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:6,\nseg1.ts\n";
+    resposta(StatusCode::OK, corpo.into(), "application/vnd.apple.mpegurl")
+}
+
+async fn lista_m3u() -> Response {
+    let corpo = "#EXTM3U\n#EXTINF:-1 tvg-id=\"C1.br\",Canal 1\nhttps://cdn.example/c1/index.m3u8\n";
+    resposta(StatusCode::OK, corpo.into(), "audio/x-mpegurl")
+}
+
+async fn hls_binario() -> Response {
+    resposta(StatusCode::OK, "G".repeat(80 * 1024), "video/mp2t")
+}
+
 fn subir_stub(ip: IpAddr) -> u16 {
     let ouvinte = std::net::TcpListener::bind(SocketAddr::new(ip, 0)).expect("stub");
     ouvinte.set_nonblocking(true).expect("nonblocking");
@@ -134,6 +157,10 @@ fn subir_stub(ip: IpAddr) -> u16 {
                 .route("/lento", get(lento))
                 .route("/media.ts", get(media))
                 .route("/master.m3u8", get(playlist))
+                .route("/live/master.m3u8", get(live_master))
+                .route("/live/low/index.m3u8", get(live_media))
+                .route("/list.m3u", get(lista_m3u))
+                .route("/hls/stream.ts", get(hls_binario))
                 .with_state(Eco);
             let l = tokio::net::TcpListener::from_std(ouvinte).unwrap();
             let _ = axum::serve(l, app).await;

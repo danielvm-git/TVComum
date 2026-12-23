@@ -1,0 +1,15 @@
+{
+  "defect_class": "passthrough-without-rewrite-and-total-timeout",
+  "grep_pattern": "\\.timeout\\(",
+  "match_count": 0,
+  "sweep_scope": "desktop/src-tauri/src/",
+  "patched_in_pr": [
+    "desktop/src-tauri/src/seam/hls.rs",
+    "desktop/src-tauri/src/seam/servidor.rs",
+    "desktop/src-tauri/src/seam/fetch.rs",
+    "desktop/src-tauri/src/seam/mod.rs",
+    "desktop/src-tauri/src/lib.rs",
+    "desktop/app/js/desktop.js"
+  ],
+  "tracked_issues": []
+}

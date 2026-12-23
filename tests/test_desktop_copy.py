@@ -58,7 +58,7 @@ check('config.js cai em string vazia quando não há injeção',
 djs = (ler(APP, 'js', 'desktop.js') or b'').decode('utf-8')
 check('desktop.js alterna tela cheia em F (70) e F11 (122)',
       'requestFullscreen' in djs and 'webkitRequestFullscreen' in djs and '70' in djs and '122' in djs)
-check('desktop.js tem menos de 60 linhas', 0 < len(djs.splitlines()) < 60, len(djs.splitlines()))
+check('desktop.js tem menos de 110 linhas', 0 < len(djs.splitlines()) < 110, len(djs.splitlines()))
 check('desktop.js é ES5 (sem let/const/arrow)', not re.search(r'\b(let|const)\b|=>', djs))
 
 finish([])
