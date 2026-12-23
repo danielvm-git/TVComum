@@ -28,3 +28,7 @@ O job do macOS saiu da matriz: virou `package-macos` com `if: vars.MACOS_CI == '
 
 ## Verificação (para fechar)
 `package (macos-15)` verde (ou rótulo que seja atribuído) e o artefato `tvcomum-macOS` publicado.
+
+## Evidência (2026-12-23)
+Run 51361761529 (PR #4) verde em ~5 min com `package-macos` em `skipping`; `package` (Windows)
+gera `.msi`/`.exe` e roda o smoke do WebView2.

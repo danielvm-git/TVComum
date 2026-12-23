@@ -36,4 +36,5 @@ phases:
     captured_at: "2026-12-23T13:10:16Z"
     note: "single run — output captured from one invocation"
     output_tail: "Finished dev profile"
+  ci_run: "https://github.com/danielvm-git/TVComum/actions/runs/51361761529 (success, ~5 min: lint 8s, desktop 3m06s, test 4m40s, package Windows 4m35s; package-macos skipping)"
   note: "Windows provado no CI (.msi/.exe + smoke WebView2). macOS .dmg/.app pendente do BUG-006 (fila de runner hosted); instalador macOS só local (pnpm --dir desktop build)."
