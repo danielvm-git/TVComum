@@ -1,0 +1,42 @@
+story_id: e04s01
+verified_at: "2026-12-23T13:10:16Z"
+verifier: verify-work
+phases:
+  smoke:
+    passed: true
+    command: cargo test --test vagas
+  build:
+    passed: true
+    command: cargo check --manifest-path desktop/src-tauri/Cargo.toml
+  typecheck:
+    passed: true
+    command: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
+  lint:
+    passed: true
+    command: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
+  tests:
+    passed: true
+    coverage: tests/vagas.rs (cliente parado + sniff HLS gotejando) e test_desktop_play.py (fora do ar)
+  manual:
+    steps:
+      - step: "24 clientes que não leem /p"
+        expected: "depois do prazo (60 s; 500 ms no teste) um novo pedido é atendido"
+        actual: "ok (cliente_parado_libera_a_vaga)"
+        passed: true
+      - step: "upstream HLS que goteja no sniff"
+        expected: "o corpo começa a chegar dentro do prazo, sem segurar a vaga"
+        actual: "ok (sniff_hls_gotejando_comeca_a_entregar_no_prazo)"
+        passed: true
+      - step: "canal com duas falhas"
+        expected: "some da lista (\"fora do ar\")"
+        actual: "ok (canal com duas falhas é escondido)"
+        passed: true
+  gaps:
+    closed: true
+    count: 0
+  terminal_verdict:
+    command: "cargo test --manifest-path desktop/src-tauri/Cargo.toml --test vagas"
+    exit_code: 0
+    captured_at: "2026-12-23T13:10:16Z"
+    note: "single run — output captured from one invocation"
+    output_tail: "test result: ok. 2 passed; 0 failed"

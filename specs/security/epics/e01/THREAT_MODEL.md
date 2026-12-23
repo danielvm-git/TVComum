@@ -33,7 +33,7 @@ assinatura (S5), rotas do AcervoTV.
 | T-11 | **Cadeia de suprimentos do front-end** | `hls.min.js` de origem duvidosa; script remoto no `index.html` | **Baixo** | vendorizado de `tizen/js/vendor/` com `hls.LICENSE`; `index.html` sem script remoto; guarda de igualdade byte a byte — e01s03 |
 | T-12 | **Front-end copiado divergir e reintroduzir tag Samsung** | `desktop/app/js/app.js` editado à mão; `$MANAGER_WIDGET` de volta | **Baixo** | `tests/test_desktop_copy.py` (igualdade byte a byte, proibição de tags Samsung) — e01s03 |
 | T-13 | **Capability do Tauri larga** | WebView com permissão de fs/shell/http | **Médio** | `capabilities/default.json` só com `core:default` — e01s01 tarefa 2 |
-| T-15 | **Local Network Access do Chromium/WebView2** | origem "local" (`http://tauri.localhost`) pedindo `http://127.0.0.1:<porta>` é bloqueada pelo Chrome 130+ ("Permission was denied for this request to access the `loopback` address space") | **Médio** | WKWebView (macOS) não aplica a regra; o **smoke** desliga a checagem (`--disable-features=LocalNetworkAccessChecks`) e imprime a nota. Rota `OPTIONS /p` responde preflight com `Access-Control-Allow-Private-Network: true` (ajuda o PNA antigo, não o LNA de permissão do Chrome ≥ 142 — medido: sem a flag o smoke falha 2 de 10). No WebView2 (Windows) verificar na S5 e, se bloquear, usar `additionalBrowserArgs` (ou servir o app pelo loopback, rejeitado pela ADR-0001 por causa do localStorage) — e01s04 |
+| T-15 | **Local Network Access do Chromium/WebView2** | origem "local" (`http://tauri.localhost`) pedindo `http://127.0.0.1:<porta>` é bloqueada pelo Chrome 130+ ("Permission was denied for this request to access the `loopback` address space") | **Médio** | WKWebView (macOS) não aplica a regra; o **smoke** desliga a checagem (`--disable-features=LocalNetworkAccessChecks`) e imprime a nota. Rota `OPTIONS /p` responde preflight com `Access-Control-Allow-Private-Network: true` (ajuda o PNA antigo, não o LNA de permissão do Chrome ≥ 142 — medido: sem a flag o smoke falha 2 de 10). **Verificado na S5 (e05):** no WebView2 do Windows o smoke da janela real (`tests/test_webview2.py`, job `package (windows-latest)`) passa com o app mostrando canais — o WebView2 não aplica o LNA que o Chrome 130+ aplica, e nenhuma flag extra foi precisa no app. O `smoke-cdp` só existe no binário de smoke (feature de compilação) — e01s04/e05s01 |
 | T-14 | **Build não assinado** | binário v1 sem assinatura/notarização | **Baixo (aceito)** | decisão registrada em `SCOPE_LATEST.yaml` out_of_scope; documentado no `README.md` — e01s04 |
 
 ## Risco do épico: **Médio** (T-01..T-04 são Alto, porém todos mitigados por desenho já na
@@ -61,10 +61,11 @@ e01s02; o que sobra é Ausência de autenticação no loopback, compensada por O
   valendo, mas pode consumir vagas do semáforo (até o prazo de 30 s do upstream) e usar a ponte
   como retransmissor de URL pública a partir do IP do usuário. Explorabilidade baixa: a porta é
   efêmera e não é anunciada fora do processo (revisão B, C-04).
-- **Cliente local lento (T-08)**: um cliente local que abre `/p` e para de ler segura a vaga do
-  semáforo até fechar a conexão (o prazo de 30 s do upstream só é observado enquanto o corpo é
-  votado — medido pelos revisores). É DoS local de baixo impacto (qualquer processo local já
-  alcança a porta) e fica para o endurecimento da S4.
+- **Cliente local lento (T-08)**: fechado na S4 (`e04s01`): a vaga pertence à tarefa de envio
+  (`seam/fluxo.rs`) e volta quando o cliente fecha ou fica `PRAZO_CLIENTE` (60 s) sem ler; o
+  *sniff* HLS também tem prazo (`hls::ler_ate_com_prazo`) — testes em `tests/vagas.rs`.
+  Resíduo: um upstream que goteja bytes a cada < 30 s mantém a conexão (e a vaga) enquanto o
+  cliente estiver lendo normalmente, como qualquer stream ao vivo.
 - **Proxy do ambiente**: `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` eram usados pelo `reqwest` e
   anulavam a fixação de IP (revisões A/B, must-fix M-01/MF-1). Corrigido com `.no_proxy()` em
   `cliente_fixado` e coberto por `desktop/src-tauri/tests/proxy.rs`.

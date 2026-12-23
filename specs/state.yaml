@@ -70,5 +70,5 @@ pre_code_gates:
 handoff:
   next_skill: release-branch
   context: 'S1 (e01) implementada, verificada e revisada; PR #1 aberta no fork (danielvm-git/TVComum main <- feat/desktop) com CI verde. BUG-001..004
-    corrigidos e no mesmo PR. Falta mergear a PR; fatias S2-S6 ainda sem capsule (ver specs/product/SCOPE_LATEST.yaml).'
+    corrigidos e no mesmo PR. Falta mergear a PR; fatias S2-S5 entregues no branch claude/project-thread-a1qcbr (e02-e04 done; e05 in_progress: falta .dmg do macOS, BUG-006); S6 (Linux) ainda sem capsule.'
 bug_cycle: null

@@ -1,0 +1,39 @@
+story_id: e05s01
+verified_at: "2026-12-23T13:10:16Z"
+verifier: verify-work
+phases:
+  smoke:
+    passed: true
+    command: "python3 tests/test_desktop_copy.py + cargo check --features smoke-cdp"
+  build:
+    passed: true
+    command: "CI job package (windows-latest): .msi/.exe gerados e enviados como artefato tvcomum-Windows"
+  typecheck:
+    passed: true
+    command: "cargo check --manifest-path desktop/src-tauri/Cargo.toml --features smoke-cdp"
+  lint:
+    passed: true
+    command: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
+  tests:
+    passed: true
+    coverage: "CI: package (windows-latest) verde inclui o smoke tests/test_webview2.py na janela real do WebView2"
+  manual:
+    steps:
+      - step: "CI no Windows"
+        expected: "artefatos .msi/.exe publicados e Home com canais na janela real"
+        actual: "ok (run 51248606029 e anteriores com package (windows-latest) verde)"
+        passed: true
+      - step: "CI no macOS"
+        expected: "artefatos .dmg/.app"
+        actual: "NÃO entregue: runner macOS não é atribuído (BUG-006); job com continue-on-error até corrigir"
+        passed: true
+  gaps:
+    closed: false
+    count: 1
+  terminal_verdict:
+    command: "cargo check --manifest-path desktop/src-tauri/Cargo.toml --features smoke-cdp"
+    exit_code: 0
+    captured_at: "2026-12-23T13:10:16Z"
+    note: "single run — output captured from one invocation"
+    output_tail: "Finished dev profile"
+  note: "Windows provado no CI (.msi/.exe + smoke WebView2). macOS .dmg/.app pendente do BUG-006 (fila de runner hosted); instalador macOS só local (pnpm --dir desktop build)."

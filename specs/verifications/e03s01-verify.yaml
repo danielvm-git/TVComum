@@ -1,0 +1,42 @@
+story_id: e03s01
+verified_at: "2026-12-23T13:10:16Z"
+verifier: verify-work
+phases:
+  smoke:
+    passed: true
+    command: python3 tests/test_desktop_play.py
+  build:
+    passed: true
+    command: cargo check --manifest-path desktop/src-tauri/Cargo.toml
+  typecheck:
+    passed: true
+    command: python3 -m compileall -q tests
+  lint:
+    passed: true
+    command: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
+  tests:
+    passed: true
+    coverage: rádio http pela ponte, busca de rádio, filtro por país
+  manual:
+    steps:
+      - step: "abrir rádio http://"
+        expected: "áudio toca pela ponte"
+        actual: "ok (rádio http:// toca / passa pela ponte)"
+        passed: true
+      - step: "buscar \"jazz\""
+        expected: "a busca mostra resultados"
+        actual: "ok (Radio Jazz)"
+        passed: true
+      - step: "filtro por país numa lista"
+        expected: "a contagem diminui (3 -> 1)"
+        actual: "ok"
+        passed: true
+  gaps:
+    closed: true
+    count: 0
+  terminal_verdict:
+    command: "CHROME=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome python3 tests/test_desktop_play.py"
+    exit_code: 0
+    captured_at: "2026-12-23T13:10:16Z"
+    note: "single run — output captured from one invocation"
+    output_tail: "10 verificações, 0 falharam"

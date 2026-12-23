@@ -14,7 +14,16 @@ Anotação do GitHub: "The job was not acquired by Runner of type hosted even af
 aviso de falta de capacidade nos runners macOS arm64. Não há erro no código.
 
 ## Tentativa
-Trocar o rótulo para `macos-15`. Hipótese não comprovada de que essa fila esteja menos cheia.
+1. `macos-latest` → ficou na fila ~15 min e foi cancelado (run 51248606029 e anteriores).
+2. `macos-15` (commit 4fb452f) → **refutada**: o run 51330170310 (SHA 4fb452f) cancelou o job
+   `package (macos-15)` em 15 min com a mesma anotação `The job was not acquired by Runner of type
+   hosted even after multiple attempts`.
 
-## Verificação
-`package (macos-15)` verde e o artefato `tvcomum-macOS` publicado.
+## Situação atual
+O job do macOS está com `continue-on-error: ${{ matrix.os == 'macos-15' }}` no workflow para não
+travar os demais checks enquanto o BUG estiver aberto. **O `.dmg`/`.app` ainda não foi produzido
+pelo CI** — quem precisar do instalador macOS hoje usa `pnpm --dir desktop build` local (foi
+assim que o `TVComum.app` foi gerado em 2026-12-22).
+
+## Verificação (para fechar)
+`package (macos-15)` verde (ou rótulo que seja atribuído) e o artefato `tvcomum-macOS` publicado.
