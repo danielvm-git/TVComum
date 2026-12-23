@@ -201,10 +201,11 @@ try:
         # e04 — canal que falha duas vezes some
         voltar_para_home()
         clicar('[data-key="tab:tv"]', 1500)
-        for _ in range(2):
+        for vez in (1, 2):
             cartao('Canal Quebrado')
             pg.wait_for_selector('.pmsg:not([hidden])', timeout=15000)
-            pg.wait_for_timeout(1500)
+            # a falha é anotada só depois que o app confere a internet
+            pg.wait_for_function("n => Object.values(TVComum.Fail.all()).some(t => t.length >= n)", arg=vez, timeout=20000)
             voltar_para_home()
         clicar('[data-key="x:cats"]')
         clicar('.btn', 1500)
