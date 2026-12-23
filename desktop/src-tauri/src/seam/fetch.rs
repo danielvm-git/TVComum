@@ -50,7 +50,10 @@ pub async fn buscar(busca: Busca, verbo: &str, range: Option<String>) -> Result<
         return Err(Falha::Recusado);
     }
     let mut url = Url::parse(&mapear_teste(&busca.url)).map_err(|_| Falha::Recusado)?;
-    let mut pedido = Pedido { verbo: verbo.to_string(), range };
+    let mut pedido = Pedido {
+        verbo: verbo.to_string(),
+        range,
+    };
     for salto in 0..=MAX_SALTOS {
         let resposta = um_salto(&url, &busca, &pedido).await?;
         match seguinte(&resposta, &url, salto, &pedido)? {
@@ -68,10 +71,12 @@ pub async fn buscar(busca: Busca, verbo: &str, range: Option<String>) -> Result<
 async fn um_salto(url: &Url, busca: &Busca, pedido: &Pedido) -> Result<reqwest::Response, Falha> {
     let (host, endereco) = alvo_publico(url).await?;
     let metodo = reqwest::Method::from_bytes(pedido.verbo.as_bytes()).map_err(|_| Falha::Rede)?;
-    let mut req = cliente_fixado(&host, endereco)?.request(metodo, url.clone()).header(
-        reqwest::header::USER_AGENT,
-        busca.ua.clone().unwrap_or_else(|| UA_PADRAO.to_string()),
-    );
+    let mut req = cliente_fixado(&host, endereco)?
+        .request(metodo, url.clone())
+        .header(
+            reqwest::header::USER_AGENT,
+            busca.ua.clone().unwrap_or_else(|| UA_PADRAO.to_string()),
+        );
     if let Some(referencia) = &busca.referencia {
         req = req.header(reqwest::header::REFERER, referencia);
     }
@@ -129,9 +134,15 @@ fn destino(resposta: &reqwest::Response, status: u16) -> Result<Option<&str>, Fa
 /// 303 vira GET e descarta o `Range`; os demais saltos repetem verbo e faixa.
 fn pedido_do_salto(status: u16, pedido: &Pedido) -> Pedido {
     if status == 303 {
-        return Pedido { verbo: "GET".to_string(), range: None };
+        return Pedido {
+            verbo: "GET".to_string(),
+            range: None,
+        };
     }
-    Pedido { verbo: pedido.verbo.clone(), range: pedido.range.clone() }
+    Pedido {
+        verbo: pedido.verbo.clone(),
+        range: pedido.range.clone(),
+    }
 }
 
 /// Monta a resposta da ponte com os cabeçalhos repassados.
@@ -149,8 +160,16 @@ fn montar_resposta(resposta: reqwest::Response, url_final: Url) -> Resposta {
             }
         })
         .collect();
-    let sem_tamanho = !resposta.headers().contains_key(reqwest::header::CONTENT_LENGTH);
-    Resposta { status, cabecalhos, corpo: resposta, sem_tamanho, url_final }
+    let sem_tamanho = !resposta
+        .headers()
+        .contains_key(reqwest::header::CONTENT_LENGTH);
+    Resposta {
+        status,
+        cabecalhos,
+        corpo: resposta,
+        sem_tamanho,
+        url_final,
+    }
 }
 
 /// Resolve o host e devolve o IP público que será fixado para este salto.
@@ -161,27 +180,30 @@ async fn alvo_publico(url: &Url) -> Result<(String, SocketAddr), Falha> {
     let porta = url.port_or_known_default().ok_or(Falha::Recusado)?;
     let host = url.host_str().ok_or(Falha::Recusado)?.to_string();
     // `url.host()` já separa literal IPv4/IPv6 (sem colchetes) de nome DNS (SF-1).
-    match url.host() {
-        Some(Host::Ipv4(v4)) => literal(host, IpAddr::V4(v4), porta),
-        Some(Host::Ipv6(v6)) => literal(host, IpAddr::V6(v6), porta),
-        Some(Host::Domain(_)) => {
-            let enderecos: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), porta))
-                .await
-                .map_err(|_| Falha::Rede)?
-                .collect();
-            conferir_enderecos(&enderecos)?;
-            Ok((host, enderecos[0]))
-        }
-        None => Err(Falha::Recusado),
-    }
+    let endereco = match url.host() {
+        Some(Host::Ipv4(v4)) => literal(IpAddr::V4(v4), porta)?,
+        Some(Host::Ipv6(v6)) => literal(IpAddr::V6(v6), porta)?,
+        Some(Host::Domain(_)) => resolver_dns(&host, porta).await?,
+        None => return Err(Falha::Recusado),
+    };
+    Ok((host, endereco))
 }
 
 /// Endereço literal: só segue se o IP for público.
-fn literal(host: String, ip: IpAddr, porta: u16) -> Result<(String, SocketAddr), Falha> {
-    if !ip_publico(ip) {
-        return Err(Falha::Recusado);
-    }
-    Ok((host, SocketAddr::new(ip, porta)))
+fn literal(ip: IpAddr, porta: u16) -> Result<SocketAddr, Falha> {
+    ip_publico(ip)
+        .then(|| SocketAddr::new(ip, porta))
+        .ok_or(Falha::Recusado)
+}
+
+/// Nome DNS: resolve uma vez e exige que todo endereço seja público.
+async fn resolver_dns(host: &str, porta: u16) -> Result<SocketAddr, Falha> {
+    let enderecos: Vec<SocketAddr> = tokio::net::lookup_host((host, porta))
+        .await
+        .map_err(|_| Falha::Rede)?
+        .collect();
+    conferir_enderecos(&enderecos)?;
+    Ok(enderecos[0])
 }
 
 /// Todo endereço resolvido precisa ser público (bloqueia DNS rebinding com resposta mista).
@@ -240,10 +262,16 @@ mod testes {
     // scenario: SC-e01s02-P0-04
     #[test]
     fn ipv6_literal_vai_pelo_caminho_de_ip() {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let curto = |u: &str| runtime.block_on(alvo_publico(&Url::parse(u).unwrap()));
         assert_eq!(curto("http://[::1]/").unwrap_err(), Falha::Recusado);
-        assert_eq!(curto("http://[::ffff:127.0.0.1]/").unwrap_err(), Falha::Recusado);
+        assert_eq!(
+            curto("http://[::ffff:127.0.0.1]/").unwrap_err(),
+            Falha::Recusado
+        );
         assert_eq!(curto("http://[fe80::1]/").unwrap_err(), Falha::Recusado);
         assert!(curto("http://[2606:4700:4700::1111]/").is_ok());
         assert!(curto("http://[::1]:8590/").is_err());
@@ -254,7 +282,10 @@ mod testes {
         let publico: SocketAddr = "8.8.8.8:80".parse().unwrap();
         let privado: SocketAddr = "192.168.0.1:80".parse().unwrap();
         assert!(conferir_enderecos(&[publico]).is_ok());
-        assert_eq!(conferir_enderecos(&[publico, privado]), Err(Falha::Recusado));
+        assert_eq!(
+            conferir_enderecos(&[publico, privado]),
+            Err(Falha::Recusado)
+        );
         assert_eq!(conferir_enderecos(&[]), Err(Falha::Rede));
     }
 }

@@ -7,24 +7,52 @@ development_status:
   e01s02: done
   e01s03: done
   e01s04: done
+  e02: done
+  e02s01: done
+  e03: done
+  e03s01: done
+  e04: done
+  e04s01: done
+  e05: in_progress
+  e05s01: in_progress
 stories:
-  - id: e01s01
-    title: 'Casca Tauri v2 do desktop'
-    status: done
-    risk: P1
-    bcps: 11
-  - id: e01s02
-    title: 'Seam Rust — Ponte loopback /p'
-    status: done
-    risk: P0
-    bcps: 36
-  - id: e01s03
-    title: 'Cópia desktop do front-end Orsay + overlay'
-    status: done
-    risk: P1
-    bcps: 16
-  - id: e01s04
-    title: 'Smoke Playwright do desktop + docs'
-    status: done
-    risk: P1
-    bcps: 21
+- id: e01s01
+  title: Casca Tauri v2 do desktop
+  status: done
+  risk: P1
+  bcps: 11
+- id: e01s02
+  title: Seam Rust — Ponte loopback /p
+  status: done
+  risk: P0
+  bcps: 36
+- id: e01s03
+  title: Cópia desktop do front-end Orsay + overlay
+  status: done
+  risk: P1
+  bcps: 16
+- id: e01s04
+  title: Smoke Playwright do desktop + docs
+  status: done
+  risk: P1
+  bcps: 21
+- id: e02s01
+  title: TV ao vivo no desktop
+  status: done
+  risk: P1
+  bcps: 8
+- id: e03s01
+  title: Rádio, busca e filtros no desktop
+  status: done
+  risk: P1
+  bcps: 5
+- id: e04s01
+  title: Endurecimento da Ponte e regra de fora do ar
+  status: done
+  risk: P0
+  bcps: 8
+- id: e05s01
+  title: Build do Windows e matriz de CI
+  status: in_progress
+  risk: P1
+  bcps: 8

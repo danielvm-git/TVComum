@@ -36,11 +36,11 @@ Stack: vanilla ES5 HTML/CSS/JS front-end. Rust + Tauri v2 desktop shell. Python 
 | Action | Command |
 |--------|---------|
 | Run | `pnpm --dir desktop tauri dev` (S1) |
-| Test | `CHROME=/path/to/chrome sh tests/rodar-todos.sh` · `python3 tests/test_desktop_copy.py` · `CHROME=/path/to/chrome python3 tests/test_desktop.py` · `cargo test --manifest-path desktop/src-tauri/Cargo.toml` |
+| Test | `CHROME=/path/to/chrome sh tests/rodar-todos.sh` · `python3 tests/test_desktop_copy.py` · `CHROME=/path/to/chrome python3 tests/test_desktop.py` · `CHROME=/path/to/chrome python3 tests/test_desktop_play.py` · `cargo test --manifest-path desktop/src-tauri/Cargo.toml` |
 | Build | `pnpm --dir desktop build` (S1) |
 | Lint | `cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings` (S1) |
 | Typecheck | `cargo check --manifest-path desktop/src-tauri/Cargo.toml` (S1) |
-| Preflight | `cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings && cargo test --manifest-path desktop/src-tauri/Cargo.toml && python3 tests/test_desktop_copy.py && CHROME=/path/to/chrome python3 tests/test_desktop.py && CHROME=/path/to/chrome sh tests/rodar-todos.sh` |
+| Preflight | `cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings && cargo test --manifest-path desktop/src-tauri/Cargo.toml && python3 tests/test_desktop_copy.py && CHROME=/path/to/chrome python3 tests/test_desktop.py && CHROME=/path/to/chrome python3 tests/test_desktop_play.py && CHROME=/path/to/chrome sh tests/rodar-todos.sh` |
 | CI | `gh pr checks` (when a PR is open) |
 
 ## Observability

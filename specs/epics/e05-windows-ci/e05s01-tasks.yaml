@@ -1,0 +1,17 @@
+story_id: e05s01
+spec: e05s01-windows-ci.md
+title: 'Build do Windows e matriz de CI'
+status: passing
+bcps: 8
+risk: P1
+tasks:
+  - id: 1
+    description: 'Argumentos do WebView2 e jobs de empacotamento no CI'
+    verify: 'cargo check --manifest-path desktop/src-tauri/Cargo.toml --features smoke-cdp && python3 tests/test_desktop_copy.py'
+    risk: P1
+    status: passing
+  - id: 2
+    description: 'Smoke na janela real do WebView2 (só no CI do Windows)'
+    verify: 'cargo check --manifest-path desktop/src-tauri/Cargo.toml --features smoke-cdp && python3 -m py_compile tests/test_webview2.py && test -f specs/verifications/e05s01-verify.yaml'
+    risk: P1
+    status: passing

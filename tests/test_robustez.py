@@ -114,8 +114,12 @@ with sync_playwright() as pw:
     check('falha de fonte com referer não conta', REF not in fails(), fails())
 
     # ---- canal caído, com internet: conta
-    key('PageUp'); pg.wait_for_timeout(3000)
+    key('PageUp'); pg.wait_for_timeout(700)
     check('troca para o Canal Caído', cur_name() == 'Canal Caído', cur_name())
+    for _ in range(100):   # a falha só é anotada depois que o app confere a internet: espera, não adivinha
+        if CAIDO in fails():
+            break
+        pg.wait_for_timeout(200)
     f = fails()
     check('com internet, a falha é anotada com data', CAIDO in f and isinstance(f[CAIDO], list) and len(f[CAIDO]) == 1, f)
 
@@ -124,6 +128,10 @@ with sync_playwright() as pw:
     OFFLINE[0] = True
     pg.wait_for_timeout(31000)          # passa o cache de 30 s da checagem de internet
     key('PageDown'); pg.wait_for_timeout(200); key('PageUp'); pg.wait_for_timeout(3500)
+    for _ in range(100):
+        if 'sem internet' in msg_text():
+            break
+        pg.wait_for_timeout(200)
     check('sem internet: avisa em vez de dar o canal como fora do ar', 'sem internet' in msg_text(), msg_text())
     check('sem internet: nada é anotado', CAIDO not in fails(), fails())
     OFFLINE[0] = False

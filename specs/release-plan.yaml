@@ -1,18 +1,62 @@
 # Release plan index — populated by plan-release (fatia = epic).
 # Mapa das fatias de specs/product/SCOPE_LATEST.yaml para epics:
-#   S1 -> e01  (capsule pronta em specs/epics/e01-casca-desktop/)
-#   S2 -> playback de TV ao vivo
-#   S3 -> rádio + busca/filtros pelo mesmo seam
-#   S4 -> endurecimento da ponte (invariantes de orsay/ponte.py) + regras de fora do ar
-#   S5 -> build Windows + matriz de CI
-#   S6 -> tentativa de build Linux (WebKitGTK + hls.js), melhor esforço
+#   S1 -> e01  (capsule em specs/epics/e01-casca-desktop/)
+#   S2 -> e02  playback de TV ao vivo
+#   S3 -> e03  rádio + busca/filtros pelo mesmo seam
+#   S4 -> e04  endurecimento da ponte + regras de fora do ar
+#   S5 -> e05  build Windows + matriz de CI (.dmg do macOS pendente: BUG-006)
+#   S6 -> (sem epic) tentativa de build Linux (WebKitGTK + hls.js), melhor esforço
 epics:
-  - id: e01
-    slug: e01-casca-desktop
-    slice: S1
-    title: "Casca desktop (S1) — Tauri v2, Home pelas listas via seam Rust, teclado e diagnóstico"
-    status: in_review
-    total_stories: 4
-    total_bcps: 84
-    capsule: specs/epics/e01-casca-desktop/
-    stories: [e01s01, e01s02, e01s03, e01s04]
+- id: e01
+  slug: e01-casca-desktop
+  slice: S1
+  title: Casca desktop (S1) — Tauri v2, Home pelas listas via seam Rust, teclado e diagnóstico
+  status: in_review
+  total_stories: 4
+  total_bcps: 84
+  capsule: specs/epics/e01-casca-desktop/
+  stories:
+  - e01s01
+  - e01s02
+  - e01s03
+  - e01s04
+- id: e02
+  slug: e02-tv-ao-vivo
+  slice: S2
+  title: TV ao vivo no desktop
+  status: done
+  total_stories: 1
+  total_bcps: 8
+  capsule: specs/epics/e02-tv-ao-vivo/
+  stories:
+  - e02s01
+- id: e03
+  slug: e03-radio-busca-filtros
+  slice: S3
+  title: Rádio, busca e filtros
+  status: done
+  total_stories: 1
+  total_bcps: 5
+  capsule: specs/epics/e03-radio-busca-filtros/
+  stories:
+  - e03s01
+- id: e04
+  slug: e04-ponte-robusta
+  slice: S4
+  title: Endurecimento da Ponte e fora do ar
+  status: done
+  total_stories: 1
+  total_bcps: 8
+  capsule: specs/epics/e04-ponte-robusta/
+  stories:
+  - e04s01
+- id: e05
+  slug: e05-windows-ci
+  slice: S5
+  title: Build do Windows e matriz de CI
+  status: in_progress
+  total_stories: 1
+  total_bcps: 8
+  capsule: specs/epics/e05-windows-ci/
+  stories:
+  - e05s01
