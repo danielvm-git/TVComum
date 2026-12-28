@@ -99,6 +99,20 @@ CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" sh tests/r
 > No macOS o `cargo` de `~/.local/bin` pode estar embrulhado por outra ferramenta; use
 > `/opt/homebrew/bin/cargo` se `cargo --version` não responder.
 
+Canais que entregam MPEG-TS cru, que o `<video>` do sistema não toca, abrem com o
+[mpegts.js](https://github.com/xqq/mpegts.js) (Apache-2.0, em `desktop/app/js/vendor/`).
+
+### Log do app
+
+O app grava o que acontece com cada canal (abriu, tocou, falhou e por quê) e os erros da Ponte em
+`tvcomum.log`, uma linha JSON por evento:
+
+- macOS: `~/Library/Logs/org.tvcomum.desktop/tvcomum.log`
+- Windows: `%LOCALAPPDATA%\org.tvcomum.desktop\logs\tvcomum.log`
+- Linux: `~/.local/share/org.tvcomum.desktop/logs/tvcomum.log`
+
+Ao passar de 2 MB o arquivo vira `tvcomum.log.1`. Os endereços vão sem o que vem depois do `?` (pode ser um token) e cortados em 120 caracteres.
+
 ## Testes
 
 Os testes rodam o app num Chrome sem janela, com o iptv-org e o Radio Browser simulados:

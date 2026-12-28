@@ -16,6 +16,7 @@ use crate::seam::entrega::{self, aplicar_cors};
 use crate::seam::fetch::{self, Busca, Falha};
 use crate::seam::fluxo::Vaga;
 use crate::seam::hls::{self, Extras};
+use crate::seam::registro_http;
 use crate::seam::{cors, host_local, log_json, MAX_CONEXOES, PRAZO_CLIENTE};
 
 /// Cabeçalhos de CORS já validados pela allowlist do app.
@@ -43,6 +44,7 @@ pub fn aplicacao_com_prazo(prazo: Duration) -> Router {
     Router::new()
         .route("/", get(raiz))
         .route("/p", get(ponte).options(preflight))
+        .route("/log", get(registro_http::registrar))
         .method_not_allowed_fallback(metodo_nao_permitido)
         .fallback(nao_encontrado)
         .with_state(Estado {
@@ -68,7 +70,7 @@ async fn metodo_nao_permitido() -> Response {
 }
 
 /// Resposta de erro em texto puro (sem cabeçalhos de CORS: usada na recusa de origem).
-fn texto(status: StatusCode, msg: &'static str) -> Response {
+pub(super) fn texto(status: StatusCode, msg: &'static str) -> Response {
     texto_com(status, msg, Vec::new())
 }
 
@@ -126,7 +128,7 @@ async fn ponte(
 }
 
 /// Confere `Origin` (allowlist do app) e `Host` (só loopback, obrigatório e único).
-fn conferir_cliente(cabecalhos: &HeaderMap) -> Option<Cliente> {
+pub(super) fn conferir_cliente(cabecalhos: &HeaderMap) -> Option<Cliente> {
     let origem = cabecalhos.get(header::ORIGIN).and_then(|v| v.to_str().ok());
     let Some(cors) = cors::permitir(origem) else {
         log_json(
@@ -191,8 +193,24 @@ async fn despachar(
         referencia: busca.referencia.clone(),
     };
     match fetch::buscar(busca, verbo, range).await {
-        Ok(r) => entrega::entregar(r, verbo == "HEAD", dica, &extras, cli, vaga).await,
+        Ok(r) => {
+            anotar_erro_do_upstream(r.status, &url_log);
+            entrega::entregar(r, verbo == "HEAD", dica, &extras, cli, vaga).await
+        }
         Err(falha) => resposta_de_falha(falha, &url_log, cli.cors),
+    }
+}
+
+/// O upstream respondeu, mas com erro (canal removido, bloqueado): a resposta segue como veio.
+fn anotar_erro_do_upstream(status: u16, url_log: &str) {
+    if status >= 400 {
+        log_json(
+            "warn",
+            "upstream",
+            url_log,
+            Some(status),
+            "resposta de erro",
+        );
     }
 }
 

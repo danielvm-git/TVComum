@@ -49,7 +49,7 @@ Stack: vanilla ES5 HTML/CSS/JS front-end. Rust + Tauri v2 desktop shell. Python 
 |------|---------|
 | Saúde da ponte | `curl -s http://127.0.0.1:<porta>/` → "Ponte do desktop no ar." |
 | Porta da ponte (headless) | `cargo run -q --manifest-path desktop/src-tauri/Cargo.toml --bin tvcomum-ponte -- --imprimir` |
-| Log da ponte | linhas JSON em stderr do app (`level`, `timestamp`, `evento`, `url` truncada em 120, `status`, `motivo`) |
+| Log do app | `tvcomum.log` na pasta de logs do sistema (macOS: `~/Library/Logs/org.tvcomum.desktop/`), e também stderr; linhas JSON (`level`, `timestamp`, `evento`, `url` sem parâmetros e truncada em 120, `status`, `motivo`) |
 | Diagnóstico no app | tecla `` ` `` (vermelha) abre o painel `#diag` com versão, ponte, janela e últimas teclas |
 | Testes | `sh tests/rodar-todos.sh` · `python3 tests/test_desktop_copy.py` · `CHROME=… python3 tests/test_desktop.py` |
 

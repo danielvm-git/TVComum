@@ -49,6 +49,7 @@
     h.on(H.Events.MANIFEST_PARSED, function () { var pr = el.play(); if (pr && pr['catch']) { pr['catch'](function () {}); } });
     h.on(H.Events.ERROR, function (ev, d) {
       if (!d || !d.fatal) { return; }
+      if (window.TVComumRegistro) { window.TVComumRegistro.hls(u, d); }
       if (d.type === H.ErrorTypes.NETWORK_ERROR && net++ < 1) { h.startLoad(); return; }
       if (d.type === H.ErrorTypes.MEDIA_ERROR && med++ < 2) {
         if (med === 2) { try { h.swapAudioCodec(); } catch (e) { /* ok */ } }
@@ -69,11 +70,15 @@
   if (window.HTMLMediaElement && window.HTMLMediaElement.prototype) {
     var origLoad = window.HTMLMediaElement.prototype.load;
     window.HTMLMediaElement.prototype.load = function () {
+      var u = this.getAttribute('src') || '', ts = window.TVComumTs;
+      if (/^blob:/.test(u)) { return origLoad.call(this); }   // chamada do próprio hls.js/mpegts.js
       soltarHls(this);
-      var u = this.getAttribute('src') || '';
+      if (ts) { ts.soltar(this); }
+      if (window.TVComumRegistro) { window.TVComumRegistro.abrir(this, u); }
       if (window.Hls && window.Hls.isSupported() && ehHls(u)) { anexarHls(this, u); return; }
       var pela = pelaPonte(u);
       if (pela !== u) { this.setAttribute('src', pela); }
+      if (ts && ts.candidato(this, pela)) { ts.abrir(this, pela, origLoad); return; }
       return origLoad.call(this);
     };
   }

@@ -11,6 +11,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.parse
 
@@ -27,10 +28,15 @@ if not os.path.isfile(os.path.join(ROOT, 'radio.mp3')):
     subprocess.run([sys.executable, os.path.join(ROOT, 'make_assets.py')], check=True, cwd=ROOT)
 RADIO = open(os.path.join(ROOT, 'radio.mp3'), 'rb').read()
 
+# o mesmo vídeo como MPEG-TS cru, sem extensão na URL (como os canais que não abriam)
+TS = subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', os.path.join(ROOT, 'video.mp4'), '-t', '30',
+                     '-c', 'copy', '-f', 'mpegts', '-'], capture_output=True, check=True).stdout
+
 pedidos = []
 
 CANAIS = [('Canal Claro', 'claro.br', 'News', 'http://stream.test/ok/claro.mp4'),
           ('Canal Dois', 'dois.pt', 'News', 'https://stream.test/ok/dois.mp4'),
+          ('Canal TS', 'ts.br', 'Sports', 'http://stream.test/ao-vivo/ts'),
           ('Canal Quebrado', 'quebrado.br', 'Music', 'https://stream.test/sumiu.mp4')]
 M3U = '#EXTM3U\n' + ''.join('#EXTINF:-1 tvg-id="%s" group-title="%s",%s\n%s\n' % (i, g, n, u) for n, i, g, u in CANAIS)
 RADIOS = [{'stationuuid': 'r%d' % n, 'name': nome, 'url_resolved': 'http://radio.test/%d.mp3' % n,
@@ -55,6 +61,8 @@ class Stub(http.server.BaseHTTPRequestHandler):
             corpo = b'[]'
         elif caminho.startswith('/ok/'):
             tipo, corpo = 'video/mp4', VIDEO
+        elif caminho == '/ao-vivo/ts':
+            tipo, corpo = 'application/octet-stream', TS
         elif caminho.endswith('.mp3'):
             tipo, corpo = 'audio/mpeg', RADIO
         else:
@@ -77,7 +85,8 @@ alvo = 'http://%s:%d' % (ip, stub.server_address[1])
 origens = ['https://iptv-org.github.io', 'http://stream.test', 'https://stream.test', 'http://radio.test',
            'https://de1.api.radio-browser.info', 'https://de2.api.radio-browser.info',
            'https://fi1.api.radio-browser.info']
-ponte, base = subir_ponte(ip, stub.server_address[1], origens)
+log = tempfile.TemporaryFile('w+')
+ponte, base = subir_ponte(ip, stub.server_address[1], origens, log)
 externos, errs = [], []
 
 
@@ -133,12 +142,16 @@ try:
         check('favorito aparece em Favoritos', 'Canal Claro' in fileiras.get('Favoritos', ''))
         check('assistidos aparecem em recentes', 'Canal Claro' in fileiras.get('Assistidos recentemente', ''))
 
+        cartao('Canal TS')
+        check('canal em MPEG-TS cru toca', tocando(), texto('.live-info'))
+        voltar_para_home()
+
         # e03 — filtros, rádio e busca
         clicar('[data-key="x:cats"]')
         clicar('.btn', 1500)
         antes = texto('.list-sub')
         clicar('[data-key="f:cc:pt"]')
-        check('o filtro por país reduz a lista', antes.startswith('3 canais') and texto('.list-sub').startswith('1 canal'),
+        check('o filtro por país reduz a lista', antes.startswith('4 canais') and texto('.list-sub').startswith('1 canal'),
               (antes, texto('.list-sub')))
         clicar('[data-key="f:cat:news"]')
         check('filtro combinado (país + categoria) mantém só quem casa com os dois',
@@ -171,5 +184,17 @@ try:
 finally:
     ponte.kill()
     stub.shutdown()
+
+log.seek(0)
+eventos = [json.loads(linha) for linha in log if linha.startswith('{')]
+
+
+def anotado(evento, canal):
+    return any(e['evento'] == evento and canal in e['motivo'] for e in eventos)
+
+
+check('o log anota o canal que abriu e tocou', anotado('abrindo', 'Canal Claro') and anotado('tocando', 'Canal Claro'))
+check('o log anota o erro do canal quebrado', anotado('erro_player', 'Canal Quebrado'),
+      sorted({(e['evento'], e['motivo']) for e in eventos if 'Quebrado' in e['motivo']}))
 
 finish(errs + (['pedidos externos: %s' % externos[:5]] if externos else []))
