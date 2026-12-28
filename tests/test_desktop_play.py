@@ -37,6 +37,7 @@ pedidos = []
 CANAIS = [('Canal Claro', 'claro.br', 'News', 'http://stream.test/ok/claro.mp4'),
           ('Canal Dois', 'dois.pt', 'News', 'https://stream.test/ok/dois.mp4'),
           ('Canal TS', 'ts.br', 'Sports', 'http://stream.test/ao-vivo/ts'),
+          ('Canal Recusado', 'recusado.br', 'Sports', 'http://stream.test/recusado.m3u8'),
           ('Canal Quebrado', 'quebrado.br', 'Music', 'https://stream.test/sumiu.mp4')]
 M3U = '#EXTM3U\n' + ''.join('#EXTINF:-1 tvg-id="%s" group-title="%s",%s\n%s\n' % (i, g, n, u) for n, i, g, u in CANAIS)
 RADIOS = [{'stationuuid': 'r%d' % n, 'name': nome, 'url_resolved': 'http://radio.test/%d.mp3' % n,
@@ -63,6 +64,8 @@ class Stub(http.server.BaseHTTPRequestHandler):
             tipo, corpo = 'video/mp4', VIDEO
         elif caminho == '/ao-vivo/ts':
             tipo, corpo = 'application/octet-stream', TS
+        elif caminho == '/recusado.m3u8':
+            code = 403
         elif caminho.endswith('.mp3'):
             tipo, corpo = 'audio/mpeg', RADIO
         else:
@@ -146,12 +149,21 @@ try:
         check('canal em MPEG-TS cru toca', tocando(), texto('.live-info'))
         voltar_para_home()
 
+        cartao('Canal Recusado', 0)
+        try:
+            pg.wait_for_selector('.pmsg:not([hidden])', timeout=8000)
+            avisou = True
+        except Exception:
+            avisou = False
+        check('canal recusado (403) avisa sem esperar os 20 s', avisou)
+        voltar_para_home()
+
         # e03 — filtros, rádio e busca
         clicar('[data-key="x:cats"]')
         clicar('.btn', 1500)
         antes = texto('.list-sub')
         clicar('[data-key="f:cc:pt"]')
-        check('o filtro por país reduz a lista', antes.startswith('4 canais') and texto('.list-sub').startswith('1 canal'),
+        check('o filtro por país reduz a lista', antes.startswith('5 canais') and texto('.list-sub').startswith('1 canal'),
               (antes, texto('.list-sub')))
         clicar('[data-key="f:cat:news"]')
         check('filtro combinado (país + categoria) mantém só quem casa com os dois',
@@ -194,6 +206,8 @@ def anotado(evento, canal):
 
 
 check('o log anota o canal que abriu e tocou', anotado('abrindo', 'Canal Claro') and anotado('tocando', 'Canal Claro'))
+passos = [e['evento'] for e in eventos if 'Canal TS' in e['motivo']]
+check('o log anota cada passo do MPEG-TS', all(p in passos for p in ('ts_detectado', 'ts_carregando', 'ts_midia')), passos)
 check('o log anota o erro do canal quebrado', anotado('erro_player', 'Canal Quebrado'),
       sorted({(e['evento'], e['motivo']) for e in eventos if 'Quebrado' in e['motivo']}))
 

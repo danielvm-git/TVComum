@@ -11,10 +11,13 @@
     return el.tagName === 'VIDEO' && !!base && u.indexOf(base + '/p?u=') === 0 &&
       !/\.(mp4|m4v|webm|mkv|mp3|aac)(%3F|&|$)/i.test(u) && suportado();
   }
+  function anotar(nivel, evento, u, detalhe, status) {
+    if (window.TVComumRegistro) { window.TVComumRegistro.anotar(nivel, evento, u, detalhe, status); }
+  }
   // Lê só o começo da resposta e responde se é TS; depois cancela o pedido.
   function espiar(u, sinal) {
     return window.fetch(u, { signal: sinal }).then(function (r) {
-      if (!r.ok || !r.body) { return false; }
+      if (!r.ok || !r.body) { anotar('warn', 'ts_sonda_recusada', u, 'sem corpo para ler', r.status); return false; }
       var leitor = r.body.getReader(), lidos = [];
       function ler() {
         return leitor.read().then(function (p) {
@@ -33,7 +36,7 @@
   }
   // Falha do mpegts.js vira o mesmo evento "error" que o app já trata (tenta a próxima fonte).
   function falhar(el, u, tipo, detalhe) {
-    if (window.TVComumRegistro) { window.TVComumRegistro.anotar('warn', 'erro_ts', u, tipo + ' ' + detalhe); }
+    anotar('warn', 'erro_ts', u, tipo + ' ' + detalhe);
     soltar(el);
     el.setAttribute('src', u);
     el.dispatchEvent(new Event('error'));
@@ -42,8 +45,11 @@
     var M = window.mpegts;
     var p = M.createPlayer({ type: 'mpegts', isLive: true, url: u }, { lazyLoad: false, autoCleanupSourceBuffer: true });
     p.on(M.Events.ERROR, function (tipo, detalhe) { if (el._ts === p) { falhar(el, u, tipo, detalhe); } });
+    p.on(M.Events.MEDIA_INFO, function (info) { anotar('info', 'ts_midia', u, info.mimeType); });
+    p.on(M.Events.LOADING_COMPLETE, function () { anotar('warn', 'ts_fim', u, 'o servidor encerrou o fluxo'); });
     p.attachMediaElement(el);
     p.load();
+    anotar('info', 'ts_carregando', u);
     el._ts = p;
   }
   // Decide entre o mpegts.js e o caminho normal (nativo) sem deixar o <video> começar antes.
@@ -55,11 +61,15 @@
       if (el._sonda !== sonda) { return; }   // o player já foi desmontado ou trocou de fonte
       sonda.abort();
       el._sonda = null;
+      anotar('info', ehTs ? 'ts_detectado' : 'ts_nao_e', u);
       if (ehTs) { tocar(el, u); return; }
       el.setAttribute('src', u);
       nativo.call(el);
     }
-    espiar(u, sonda.signal).then(seguir, function () { seguir(false); });
+    espiar(u, sonda.signal).then(seguir, function (e) {
+      if (el._sonda === sonda) { anotar('warn', 'ts_sonda_falhou', u, String(e)); }
+      seguir(false);
+    });
   }
   window.TVComumTs = { candidato: candidato, abrir: abrir, soltar: soltar };
 })();

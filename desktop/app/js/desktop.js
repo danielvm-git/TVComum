@@ -50,7 +50,8 @@
     h.on(H.Events.ERROR, function (ev, d) {
       if (!d || !d.fatal) { return; }
       if (window.TVComumRegistro) { window.TVComumRegistro.hls(u, d); }
-      if (d.type === H.ErrorTypes.NETWORK_ERROR && net++ < 1) { h.startLoad(); return; }
+      // playlist principal recusada ou sem resposta: startLoad não a pede de novo, só atrasaria o aviso
+      if (d.type === H.ErrorTypes.NETWORK_ERROR && !/^manifest/.test(d.details) && net++ < 1) { h.startLoad(); return; }
       if (d.type === H.ErrorTypes.MEDIA_ERROR && med++ < 2) {
         if (med === 2) { try { h.swapAudioCodec(); } catch (e) { /* ok */ } }
         h.recoverMediaError(); return;

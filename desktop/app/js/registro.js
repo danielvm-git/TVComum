@@ -18,13 +18,18 @@
       '&motivo=' + encodeURIComponent(motivo.slice(0, 200)) + (status ? '&status=' + status : '');
     try { var r = new XMLHttpRequest(); r.open('GET', base + '/log?' + q, true); r.send(null); } catch (e) { /* o log nunca quebra o app */ }
   }
+  // Onde o <video> parou: sem isso "nada em 19 s" não diz se faltaram dados ou se não deu play.
+  function estado(el) {
+    var b = el.buffered, ate = b && b.length ? b.end(b.length - 1).toFixed(1) : '0';
+    return 'readyState ' + el.readyState + ', rede ' + el.networkState + ', buffer ' + ate + ' s' + (el.paused ? ', pausado' : '');
+  }
   function abrir(el, u) {
     var id = (el._tentativa || 0) + 1;
     el._tentativa = id; el._origem = u; el._tocou = false;
     if (!u) { return; }   // o player está sendo desmontado: nada a anotar
     anotar('info', 'abrindo', u);
     setTimeout(function () {
-      if (el._tentativa === id && !el._tocou && document.body.contains(el)) { anotar('warn', 'sem_imagem', u, 'nada em 19 s'); }
+      if (el._tentativa === id && !el._tocou && document.body.contains(el)) { anotar('warn', 'sem_imagem', u, 'nada em 19 s: ' + estado(el)); }
     }, PRAZO_SEM_IMAGEM);
   }
   function hls(u, d) {
