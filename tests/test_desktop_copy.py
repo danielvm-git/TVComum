@@ -37,16 +37,20 @@ for nome in ('hls.min.js', 'hls.LICENSE'):
     check('vendor %s idêntico ao do Tizen' % nome, original is not None and original == copia,
           'desktop/app/js/vendor/%s ausente ou diferente' % nome)
 
+check('vendor mpegts.js com a licença ao lado',
+      bool(ler(APP, 'js', 'vendor', 'mpegts.js')) and bool(ler(APP, 'js', 'vendor', 'mpegts.LICENSE')))
+
 # 3. index.html enxuto
 html = (ler(APP, 'index.html') or b'').decode('utf-8')
 check('index.html existe', bool(html))
 for proibido in ('MANAGER_WIDGET', 'pluginPlayer', 'pluginNNavi', 'SAMSUNG-INFOLINK'):
     check('index.html sem %s' % proibido, proibido not in html, proibido)
-ordem = ['js/vendor/hls.min.js', 'js/config.js', 'js/registro.js', 'js/desktop.js', 'js/app.js']
+ordem = ['js/vendor/hls.min.js', 'js/vendor/mpegts.js', 'js/config.js',
+         'js/registro.js', 'js/ts.js', 'js/desktop.js', 'js/app.js']
 achados = re.findall(r'<script[^>]*src="([^"]+)"', html)
 check('scripts na ordem esperada', achados == ordem, achados)
 check('index.html tem #anchor e #stage', 'id="anchor"' in html and 'id="stage"' in html)
-check('index.html tem menos de 24 linhas', 0 < len(html.splitlines()) < 24, len(html.splitlines()))
+check('index.html tem menos de 28 linhas', 0 < len(html.splitlines()) < 28, len(html.splitlines()))
 
 # 4. config.js lê a injeção do Rust
 cfg = (ler(APP, 'js', 'config.js') or b'').decode('utf-8')

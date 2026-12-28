@@ -99,6 +99,9 @@ CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" sh tests/r
 > No macOS o `cargo` de `~/.local/bin` pode estar embrulhado por outra ferramenta; use
 > `/opt/homebrew/bin/cargo` se `cargo --version` não responder.
 
+Canais que entregam MPEG-TS cru, que o `<video>` do sistema não toca, abrem com o
+[mpegts.js](https://github.com/xqq/mpegts.js) (Apache-2.0, em `desktop/app/js/vendor/`).
+
 ### Log do app
 
 O app grava o que acontece com cada canal (abriu, tocou, falhou e por quê) e os erros da Ponte em

@@ -70,12 +70,15 @@
   if (window.HTMLMediaElement && window.HTMLMediaElement.prototype) {
     var origLoad = window.HTMLMediaElement.prototype.load;
     window.HTMLMediaElement.prototype.load = function () {
+      var u = this.getAttribute('src') || '', ts = window.TVComumTs;
+      if (/^blob:/.test(u)) { return origLoad.call(this); }   // chamada do próprio hls.js/mpegts.js
       soltarHls(this);
-      var u = this.getAttribute('src') || '';
+      if (ts) { ts.soltar(this); }
       if (window.TVComumRegistro) { window.TVComumRegistro.abrir(this, u); }
       if (window.Hls && window.Hls.isSupported() && ehHls(u)) { anexarHls(this, u); return; }
       var pela = pelaPonte(u);
       if (pela !== u) { this.setAttribute('src', pela); }
+      if (ts && ts.candidato(this, pela)) { ts.abrir(this, pela, origLoad); return; }
       return origLoad.call(this);
     };
   }
