@@ -3,7 +3,7 @@
 pub mod seam;
 
 use tauri::window::Color;
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Sobe a ponte em 127.0.0.1:<porta efêmera> e abre a janela principal injetando o endereço.
 pub fn executar() {
@@ -11,11 +11,25 @@ pub fn executar() {
     let script = format!("window.__TVCOMUM_PONTE__ = '{}';", ponte.base);
     tauri::Builder::default()
         .setup(move |app| {
+            abrir_registro(app.handle());
             janela(app.handle(), script.clone())?;
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("erro ao abrir a janela do TVComum");
+}
+
+/// Liga o log em arquivo na pasta de logs do sistema; sem ela o app abre assim mesmo.
+fn abrir_registro(app: &tauri::AppHandle) {
+    let aberto = app
+        .path()
+        .app_log_dir()
+        .map_err(|e| e.to_string())
+        .and_then(|pasta| seam::registro::abrir(&pasta).map_err(|e| e.to_string()));
+    match aberto {
+        Ok(_) => seam::log_json("info", "app_aberto", "", None, env!("CARGO_PKG_VERSION")),
+        Err(e) => seam::log_json("error", "registro", "", None, &e),
+    }
 }
 
 /// Cria a janela principal (1280x720) com o script que injeta o endereço da ponte.

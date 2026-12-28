@@ -11,6 +11,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.parse
 
@@ -77,7 +78,8 @@ alvo = 'http://%s:%d' % (ip, stub.server_address[1])
 origens = ['https://iptv-org.github.io', 'http://stream.test', 'https://stream.test', 'http://radio.test',
            'https://de1.api.radio-browser.info', 'https://de2.api.radio-browser.info',
            'https://fi1.api.radio-browser.info']
-ponte, base = subir_ponte(ip, stub.server_address[1], origens)
+log = tempfile.TemporaryFile('w+')
+ponte, base = subir_ponte(ip, stub.server_address[1], origens, log)
 externos, errs = [], []
 
 
@@ -171,5 +173,17 @@ try:
 finally:
     ponte.kill()
     stub.shutdown()
+
+log.seek(0)
+eventos = [json.loads(linha) for linha in log if linha.startswith('{')]
+
+
+def anotado(evento, canal):
+    return any(e['evento'] == evento and canal in e['motivo'] for e in eventos)
+
+
+check('o log anota o canal que abriu e tocou', anotado('abrindo', 'Canal Claro') and anotado('tocando', 'Canal Claro'))
+check('o log anota o erro do canal quebrado', anotado('erro_player', 'Canal Quebrado'),
+      sorted({(e['evento'], e['motivo']) for e in eventos if 'Quebrado' in e['motivo']}))
 
 finish(errs + (['pedidos externos: %s' % externos[:5]] if externos else []))

@@ -73,12 +73,12 @@ def subir_stub(handler_cls):
     return ip, srv
 
 
-def subir_ponte(ip, porta, origens):
+def subir_ponte(ip, porta, origens, log=subprocess.DEVNULL):
     """Sobe o binário da ponte com TVCOMUM_PONTE_TEST_PUBLIC/TEST_MAP; devolve (processo, base)."""
     alvo = 'http://%s:%d' % (ip, porta)
     env = dict(os.environ, TVCOMUM_PONTE_TEST_PUBLIC=ip,
                TVCOMUM_PONTE_TEST_MAP=','.join('%s=%s' % (o, alvo) for o in origens))
-    proc = subprocess.Popen([garantir_binario()], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    proc = subprocess.Popen([garantir_binario()], stdout=subprocess.PIPE, stderr=log,
                             text=True, env=env)
     return proc, proc.stdout.readline().strip()
 

@@ -49,6 +49,7 @@
     h.on(H.Events.MANIFEST_PARSED, function () { var pr = el.play(); if (pr && pr['catch']) { pr['catch'](function () {}); } });
     h.on(H.Events.ERROR, function (ev, d) {
       if (!d || !d.fatal) { return; }
+      if (window.TVComumRegistro) { window.TVComumRegistro.hls(u, d); }
       if (d.type === H.ErrorTypes.NETWORK_ERROR && net++ < 1) { h.startLoad(); return; }
       if (d.type === H.ErrorTypes.MEDIA_ERROR && med++ < 2) {
         if (med === 2) { try { h.swapAudioCodec(); } catch (e) { /* ok */ } }
@@ -71,6 +72,7 @@
     window.HTMLMediaElement.prototype.load = function () {
       soltarHls(this);
       var u = this.getAttribute('src') || '';
+      if (window.TVComumRegistro) { window.TVComumRegistro.abrir(this, u); }
       if (window.Hls && window.Hls.isSupported() && ehHls(u)) { anexarHls(this, u); return; }
       var pela = pelaPonte(u);
       if (pela !== u) { this.setAttribute('src', pela); }

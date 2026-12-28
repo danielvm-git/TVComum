@@ -42,7 +42,7 @@ html = (ler(APP, 'index.html') or b'').decode('utf-8')
 check('index.html existe', bool(html))
 for proibido in ('MANAGER_WIDGET', 'pluginPlayer', 'pluginNNavi', 'SAMSUNG-INFOLINK'):
     check('index.html sem %s' % proibido, proibido not in html, proibido)
-ordem = ['js/vendor/hls.min.js', 'js/config.js', 'js/desktop.js', 'js/app.js']
+ordem = ['js/vendor/hls.min.js', 'js/config.js', 'js/registro.js', 'js/desktop.js', 'js/app.js']
 achados = re.findall(r'<script[^>]*src="([^"]+)"', html)
 check('scripts na ordem esperada', achados == ordem, achados)
 check('index.html tem #anchor e #stage', 'id="anchor"' in html and 'id="stage"' in html)
