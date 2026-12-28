@@ -207,7 +207,7 @@ def anotado(evento, canal):
 
 check('o log anota o canal que abriu e tocou', anotado('abrindo', 'Canal Claro') and anotado('tocando', 'Canal Claro'))
 passos = [e['evento'] for e in eventos if 'Canal TS' in e['motivo']]
-check('o log anota cada passo do MPEG-TS', all(p in passos for p in ('ts_detectado', 'ts_carregando', 'ts_midia')), passos)
+check('o log anota cada passo do MPEG-TS', all(p in passos for p in ('ts_detectado', 'ts_carregando', 'ts_midia', 'tocando')), passos)
 check('o log anota o erro do canal quebrado', anotado('erro_player', 'Canal Quebrado'),
       sorted({(e['evento'], e['motivo']) for e in eventos if 'Quebrado' in e['motivo']}))
 

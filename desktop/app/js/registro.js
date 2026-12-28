@@ -24,9 +24,10 @@
     return 'readyState ' + el.readyState + ', rede ' + el.networkState + ', buffer ' + ate + ' s' + (el.paused ? ', pausado' : '');
   }
   function abrir(el, u) {
+    // load() sem fonte é o desmonte, ou o mpegts.js limpando o <video> ao se anexar: não troca a tentativa
+    if (!u) { return; }
     var id = (el._tentativa || 0) + 1;
     el._tentativa = id; el._origem = u; el._tocou = false;
-    if (!u) { return; }   // o player está sendo desmontado: nada a anotar
     anotar('info', 'abrindo', u);
     setTimeout(function () {
       if (el._tentativa === id && !el._tocou && document.body.contains(el)) { anotar('warn', 'sem_imagem', u, 'nada em 19 s: ' + estado(el)); }
