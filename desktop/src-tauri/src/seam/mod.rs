@@ -13,6 +13,7 @@ pub mod hls;
 pub mod registro;
 mod registro_http;
 pub mod servidor;
+pub mod web;
 
 pub use registro::{linha_json, log_json};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -156,7 +157,7 @@ pub fn iniciar() -> std::io::Result<EnderecoPonte> {
     let porta = ouvinte.local_addr()?.port();
     std::thread::Builder::new()
         .name("tvcomum-ponte".into())
-        .spawn(move || servir(ouvinte))?;
+        .spawn(move || servir(ouvinte, servidor::aplicacao()))?;
     Ok(EnderecoPonte {
         porta,
         base: format!("http://127.0.0.1:{porta}"),
@@ -164,7 +165,7 @@ pub fn iniciar() -> std::io::Result<EnderecoPonte> {
 }
 
 /// Roda o servidor até o processo terminar (thread própria, runtime próprio).
-fn servir(ouvinte: std::net::TcpListener) {
+pub(crate) fn servir(ouvinte: std::net::TcpListener, rotas: axum::Router) {
     let rt = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -175,7 +176,7 @@ fn servir(ouvinte: std::net::TcpListener) {
     rt.block_on(async move {
         match tokio::net::TcpListener::from_std(ouvinte) {
             Ok(l) => {
-                let _ = axum::serve(l, servidor::aplicacao()).await;
+                let _ = axum::serve(l, rotas).await;
             }
             Err(e) => log_json("error", "listener", "", None, &e.to_string()),
         }

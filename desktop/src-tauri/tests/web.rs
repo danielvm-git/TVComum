@@ -29,9 +29,13 @@ fn pelo_p(extras: &[(&str, &str)]) -> Resposta {
 fn web_raiz_entrega_o_app_apontando_para_o_proprio_endereco() {
     let r = pagina("/", &[]);
     assert_eq!(r.status, 200);
-    assert!(r.corpo.contains("window.__TVCOMUM_PONTE__ = 'http://tv.test:8090'"));
+    assert!(r
+        .corpo
+        .contains("window.__TVCOMUM_PONTE__ = 'http://tv.test:8090'"));
     assert!(r.corpo.contains("js/toque.js"));
     assert!(r.corpo.contains("apple-mobile-web-app-capable"));
+    // sem isto o Safari alarga a página para os 1920 px do palco e os botões somem
+    assert!(r.corpo.contains("minimum-scale=1"));
 }
 
 #[test]
@@ -42,9 +46,13 @@ fn web_entrega_os_arquivos_do_app_com_o_tipo_certo() {
         ("/css/style.css", "text/css"),
         ("/icone.png", "image/png"),
     ] {
-        let r = pagina(caminho, &[]);
+        // HEAD: o cliente de teste só lê texto, e o ícone é binário
+        let r = pedir("HEAD", &web(), caminho, &[DONO]);
         assert_eq!(r.status, 200, "{caminho}");
-        assert!(r.cabecalho("content-type").unwrap().contains(tipo), "{caminho}");
+        assert!(
+            r.cabecalho("content-type").unwrap().contains(tipo),
+            "{caminho}"
+        );
     }
     assert_eq!(pagina("/../Cargo.toml", &[]).status, 404);
 }
@@ -68,7 +76,10 @@ fn web_reescreve_playlist_com_o_endereco_publico() {
 #[test]
 fn web_so_o_proprio_app_le_a_ponte() {
     let r = pelo_p(&[("Origin", ENDERECO)]);
-    assert_eq!(r.cabecalho("access-control-allow-origin").as_deref(), Some(ENDERECO));
+    assert_eq!(
+        r.cabecalho("access-control-allow-origin").as_deref(),
+        Some(ENDERECO)
+    );
     assert_eq!(pelo_p(&[("Origin", "http://atacante.example")]).status, 403);
     assert_eq!(pelo_p(&[("Sec-Fetch-Site", "cross-site")]).status, 403);
 }

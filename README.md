@@ -113,6 +113,17 @@ O app grava o que acontece com cada canal (abriu, tocou, falhou e por quê) e os
 
 Ao passar de 2 MB o arquivo vira `tvcomum.log.1`. Os endereços vão sem o que vem depois do `?` (pode ser um token) e cortados em 120 caracteres.
 
+## iPad e outros navegadores (rede de casa)
+
+Um computador serve o app e a ponte; o iPad abre no Safari e usa **Compartilhar → Adicionar à Tela de Início**.
+
+```bash
+cargo run --release --manifest-path desktop/src-tauri/Cargo.toml --bin tvcomum-web -- http://<ip-do-computador>:8090
+```
+
+Arrastar move o foco, **‹ Voltar** substitui a tecla Esc. O vídeo passa pelo computador, que precisa ficar ligado.
+**Não há senha:** quem alcança o endereço usa a ponte. Use só em rede de casa ou rede privada; não exponha na internet.
+
 ## Testes
 
 Os testes rodam o app num Chrome sem janela, com o iptv-org e o Radio Browser simulados:

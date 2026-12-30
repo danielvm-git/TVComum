@@ -17,21 +17,35 @@ use crate::seam::fetch::{self, Busca, Falha};
 use crate::seam::fluxo::Vaga;
 use crate::seam::hls::{self, Extras};
 use crate::seam::registro_http;
+use crate::seam::web::Publico;
 use crate::seam::{cors, host_local, log_json, MAX_CONEXOES, PRAZO_CLIENTE};
 
 /// Cabeçalhos de CORS já validados pela allowlist do app.
 pub(super) type Cors = Vec<(&'static str, String)>;
 
-/// Contexto já conferido na entrada: CORS da origem aceita e base loopback (`http://<Host>`).
+/// Contexto já conferido na entrada: CORS da origem aceita e base da ponte (loopback ou web).
 pub(super) struct Cliente {
     pub(super) cors: Cors,
     pub(super) base: String,
 }
 
 #[derive(Clone)]
-struct Estado {
+pub(super) struct Estado {
     vagas: Arc<Semaphore>,
     prazo: Duration,
+    /// Endereço do modo web; `None` é a ponte loopback da janela desktop.
+    pub(super) publico: Option<Arc<Publico>>,
+}
+
+impl Estado {
+    pub(super) fn novo(prazo: Duration, publico: Option<Arc<Publico>>) -> Self {
+        let vagas = Arc::new(Semaphore::new(MAX_CONEXOES));
+        Self {
+            vagas,
+            prazo,
+            publico,
+        }
+    }
 }
 
 /// Roteador da ponte pronto para `axum::serve`.
@@ -41,20 +55,22 @@ pub fn aplicacao() -> Router {
 
 /// Como `aplicacao`, com o prazo do cliente parado escolhido (usado nos testes).
 pub fn aplicacao_com_prazo(prazo: Duration) -> Router {
-    Router::new()
+    rotas()
         .route("/", get(raiz))
+        .fallback(nao_encontrado)
+        .with_state(Estado::novo(prazo, None))
+}
+
+/// Rotas comuns à janela desktop e ao modo web.
+pub(super) fn rotas() -> Router<Estado> {
+    Router::new()
         .route("/p", get(ponte).options(preflight))
         .route("/log", get(registro_http::registrar))
         .method_not_allowed_fallback(metodo_nao_permitido)
-        .fallback(nao_encontrado)
-        .with_state(Estado {
-            vagas: Arc::new(Semaphore::new(MAX_CONEXOES)),
-            prazo,
-        })
 }
 
 async fn raiz(cabecalhos: HeaderMap) -> Response {
-    match conferir_cliente(&cabecalhos) {
+    match conferir_cliente(&cabecalhos, None) {
         Some(cli) => texto_com(StatusCode::OK, "Ponte do desktop no ar.", cli.cors),
         None => texto(StatusCode::FORBIDDEN, "pedido recusado"),
     }
@@ -88,8 +104,8 @@ pub(super) fn texto_com(status: StatusCode, msg: &'static str, cors: Cors) -> Re
 }
 
 /// `OPTIONS /p`: o preflight que o WebView manda quando o pedido leva `Range` (S2/S4).
-async fn preflight(cabecalhos: HeaderMap) -> Response {
-    let Some(cli) = conferir_cliente(&cabecalhos) else {
+async fn preflight(State(estado): State<Estado>, cabecalhos: HeaderMap) -> Response {
+    let Some(cli) = conferir_cliente(&cabecalhos, estado.publico.as_deref()) else {
         return texto(StatusCode::FORBIDDEN, "pedido recusado");
     };
     let privado = cabecalhos
@@ -109,7 +125,7 @@ async fn ponte(
     Query(q): Query<HashMap<String, String>>,
     cabecalhos: HeaderMap,
 ) -> Response {
-    let Some(cli) = conferir_cliente(&cabecalhos) else {
+    let Some(cli) = conferir_cliente(&cabecalhos, estado.publico.as_deref()) else {
         return texto(StatusCode::FORBIDDEN, "pedido recusado");
     };
     let Some(vaga) = pegar_vaga(&estado) else {
@@ -127,8 +143,14 @@ async fn ponte(
     despachar(busca, verbo, range, dica, cli, vaga).await
 }
 
-/// Confere `Origin` (allowlist do app) e `Host` (só loopback, obrigatório e único).
-pub(super) fn conferir_cliente(cabecalhos: &HeaderMap) -> Option<Cliente> {
+/// Confere `Origin` e `Host`: loopback + origens do app, ou só o endereço do modo web.
+pub(super) fn conferir_cliente(
+    cabecalhos: &HeaderMap,
+    publico: Option<&Publico>,
+) -> Option<Cliente> {
+    if let Some(p) = publico {
+        return p.conferir(cabecalhos);
+    }
     let origem = cabecalhos.get(header::ORIGIN).and_then(|v| v.to_str().ok());
     let Some(cors) = cors::permitir(origem) else {
         log_json(
@@ -140,9 +162,8 @@ pub(super) fn conferir_cliente(cabecalhos: &HeaderMap) -> Option<Cliente> {
         );
         return None;
     };
-    let mut hosts = cabecalhos.get_all(header::HOST).iter();
-    let host = hosts.next().and_then(|v| v.to_str().ok()).unwrap_or("");
-    if host.is_empty() || hosts.next().is_some() || !host_local(host) {
+    let host = host_unico(cabecalhos);
+    if !host_local(host) {
         log_json("warn", "recusado", host, Some(403), "host");
         return None;
     }
@@ -150,6 +171,16 @@ pub(super) fn conferir_cliente(cabecalhos: &HeaderMap) -> Option<Cliente> {
         cors,
         base: format!("http://{}", host.trim()),
     })
+}
+
+/// O `Host` do pedido; vazio quando falta ou vem repetido.
+pub(super) fn host_unico(cabecalhos: &HeaderMap) -> &str {
+    let mut hosts = cabecalhos.get_all(header::HOST).iter();
+    let host = hosts.next().and_then(|v| v.to_str().ok()).unwrap_or("");
+    if hosts.next().is_some() {
+        return "";
+    }
+    host
 }
 
 /// Pega uma das 24 vagas; sem vaga, loga e devolve `None` (o chamador responde 503).
